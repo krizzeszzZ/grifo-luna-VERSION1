@@ -235,7 +235,8 @@ window.Modules.tienda = (function () {
       const btnProd = document.getElementById('btn-nuevo-prod');
       if (btnProd) {
         btnProd.addEventListener('click', () => {
-          const afectOpts = data.afectaciones.map((a) => `<option value="${a.id}">${UI.esc(a.nombre)}</option>`).join('');
+          const afectOpts = '<option value="">Heredar parámetro global (Zona de operación)</option>'
+            + data.afectaciones.map((a) => `<option value="${a.id}">${UI.esc(a.nombre)}</option>`).join('');
           const modal = UI.showModal('Registrar Producto de Tienda', `
             <form id="form-prod-tienda">
               <div class="form-grid">
@@ -264,7 +265,7 @@ window.Modules.tienda = (function () {
                   precio_venta: Number(modal.querySelector('#pt-pre').value),
                   stock_actual: Number(modal.querySelector('#pt-stk').value),
                   stock_minimo: Number(modal.querySelector('#pt-min').value),
-                  tipo_afectacion_id: Number(modal.querySelector('#pt-afect').value),
+                  tipo_afectacion_id: modal.querySelector('#pt-afect').value ? Number(modal.querySelector('#pt-afect').value) : null,
                   activo: 1
                 });
                 UI.toast('Producto guardado.');

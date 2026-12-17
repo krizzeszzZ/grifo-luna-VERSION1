@@ -161,9 +161,13 @@ class AdminController extends BaseController
             $paramModel = new ParametroModel();
 
             $afectId = (int) ($input['tipo_afectacion_igv_defecto'] ?? 1);
-            if (!$paramModel->obtenerAfectacionPorId($afectId)) {
+            $nuevaAfect = $paramModel->obtenerAfectacionPorId($afectId);
+            if (!$nuevaAfect) {
                 throw new InvalidArgumentException('Tipo de afectación IGV inválido.');
             }
+            $anteriorId = (int) $paramModel->obtenerValor('tipo_afectacion_igv_defecto', '1');
+            $anteriorAfect = $paramModel->obtenerAfectacionPorId($anteriorId);
+
             $umbral = (float) ($input['alerta_stock_tanque_pct'] ?? 20);
             if ($umbral < 5 || $umbral > 80) {
                 throw new InvalidArgumentException('El umbral de alerta de tanque debe estar entre 5% y 80%.');
@@ -179,7 +183,21 @@ class AdminController extends BaseController
                 $paramModel->actualizar('direccion_empresa', Validator::limpiarTexto($input['direccion_empresa'], 220), (int) $user['id']);
             }
 
-            (new AuditoriaModel())->registrar((int) $user['id'], 'ACTUALIZAR_PARAMETROS', 'parametros_sistema', '1', [
+            $auditoria = new AuditoriaModel();
+            if ($anteriorId !== $afectId) {
+                $auditoria->registrar((int) $user['id'], 'CAMBIAR_ZONA_OPERACION', 'parametros_sistema', 'tipo_afectacion_igv_defecto', [
+                    'valor_anterior' => [
+                        'id'     => $anteriorId,
+                        'nombre' => $anteriorAfect['nombre'] ?? (string) $anteriorId,
+                    ],
+                    'valor_nuevo' => [
+                        'id'     => $afectId,
+                        'nombre' => $nuevaAfect['nombre'],
+                    ],
+                ]);
+            }
+
+            $auditoria->registrar((int) $user['id'], 'ACTUALIZAR_PARAMETROS', 'parametros_sistema', '1', [
                 'tipo_afectacion_igv_defecto' => $afectId,
                 'alerta_stock_tanque_pct'     => $umbral,
             ]);

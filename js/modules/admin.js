@@ -353,11 +353,16 @@ window.Modules.admin = (function () {
             <h3>Parámetros Tributarios (IGV / Amazonía) y Alertas</h3>
             <form id="f-params">
               <div class="form-group">
-                <label class="form-label">Tipo de Afectación IGV por Defecto</label>
+                <label class="form-label" for="pm-afect">Zona de operación</label>
                 <select id="pm-afect" class="form-control">
-                  ${cat.afectaciones.map((a) => `<option value="${a.id}" ${String(a.id) === String(afectId) ? 'selected' : ''}>${UI.esc(a.nombre)}</option>`).join('')}
+                  ${cat.afectaciones.map((a) => {
+                    let etiqueta = a.nombre;
+                    if (String(a.codigo_sunat) === '10') etiqueta = `Gravado IGV ${Number(a.porcentaje_igv)}%`;
+                    else if (String(a.codigo_sunat) === '20') etiqueta = 'Exonerado Amazonía (Ley 27037)';
+                    return `<option value="${a.id}" ${String(a.id) === String(afectId) ? 'selected' : ''}>${UI.esc(etiqueta)}</option>`;
+                  }).join('')}
                 </select>
-                <small class="form-hint">Cambiar a Exonerado Amazonía (Ley N° 27037) aplica 0% de IGV sin tocar código.</small>
+                <small class="form-hint">Fuente única para el cálculo de IGV en combustibles y productos sin excepción.</small>
               </div>
               <div class="form-group">
                 <label class="form-label">Umbral de Alerta de Tanques (%)</label>

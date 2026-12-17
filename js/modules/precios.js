@@ -20,7 +20,6 @@ window.Modules.precios = (function () {
     function draw(data) {
       const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
       const combOpts = data.combustibles.map((c) => `<option value="${c.id}">${UI.esc(c.nombre)}</option>`).join('');
-      const afectOpts = data.afectaciones.map((a) => `<option value="${a.id}">${UI.esc(a.nombre)}</option>`).join('');
 
       container.innerHTML = `
         <section class="grid-3" style="margin-bottom:1.1rem;">
@@ -49,10 +48,6 @@ window.Modules.precios = (function () {
                 <input id="pr-monto" type="number" step="0.001" min="0.100" class="form-control mono" placeholder="18.200" required>
               </div>
               <div class="form-group">
-                <label class="form-label" for="pr-afect">Afectación IGV</label>
-                <select id="pr-afect" class="form-control">${afectOpts}</select>
-              </div>
-              <div class="form-group">
                 <label class="form-label" for="pr-fecha">Vigente Desde</label>
                 <input id="pr-fecha" type="datetime-local" class="form-control" value="${nowLocal}" required>
               </div>
@@ -70,14 +65,13 @@ window.Modules.precios = (function () {
           <div class="table-wrap">
             <table class="table">
               <thead>
-                <tr><th>Combustible</th><th class="text-right">Precio / Gln</th><th>Afectación IGV</th><th>Vigente Desde</th><th>Registrado Por</th></tr>
+                <tr><th>Combustible</th><th class="text-right">Precio / Gln</th><th>Vigente Desde</th><th>Registrado Por</th></tr>
               </thead>
               <tbody>
                 ${data.historial.map((h) => `
                   <tr>
                     <td><strong>${UI.esc(h.combustible_nombre)}</strong></td>
                     <td class="text-right mono"><strong>${UI.moneda(h.precio_galon)}</strong></td>
-                    <td>${UI.esc(h.afectacion_nombre)}</td>
                     <td class="mono">${UI.esc(h.vigente_desde)}</td>
                     <td>${UI.esc(h.usuario_nombre)}</td>
                   </tr>
@@ -98,7 +92,6 @@ window.Modules.precios = (function () {
               await Api.post('api/precios/crear', {
                 combustible_id: Number(document.getElementById('pr-comb').value),
                 precio_galon: Number(document.getElementById('pr-monto').value),
-                tipo_afectacion_id: Number(document.getElementById('pr-afect').value),
                 vigente_desde: document.getElementById('pr-fecha').value
               });
               UI.toast('Nuevo precio registrado en el historial.');

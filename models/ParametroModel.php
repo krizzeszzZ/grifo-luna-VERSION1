@@ -69,13 +69,29 @@ class ParametroModel extends BaseModel
             )->fetch();
         }
 
-        return $row ?: [
-            'id' => 1,
-            'codigo_sunat' => '10',
-            'nombre' => 'Gravado 18%',
-            'porcentaje_igv' => 18.00,
-            'es_gravado' => 1,
-        ];
+        if (!$row) {
+            throw new DomainException('No existen tipos de afectación IGV activos configurados en la base de datos.');
+        }
+
+        return $row;
+    }
+
+    /**
+     * Resuelve la afectación IGV efectiva para un producto de tienda:
+     * NULL hereda el parámetro global 'tipo_afectacion_igv_defecto';
+     * un ID explícito aplica esa afectación como excepción del producto.
+     */
+    public function resolverAfectacion(?int $afectacionProducto): array
+    {
+        if ($afectacionProducto !== null && $afectacionProducto > 0) {
+            $propia = $this->obtenerAfectacionPorId($afectacionProducto);
+            if (!$propia) {
+                throw new DomainException('El tipo de afectación IGV asignado al producto no está activo.');
+            }
+            return $propia;
+        }
+
+        return $this->obtenerAfectacionPorDefecto();
     }
 
     public function obtenerAfectacionPorId(int $id): ?array

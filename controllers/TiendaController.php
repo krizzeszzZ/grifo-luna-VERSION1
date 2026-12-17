@@ -35,7 +35,7 @@ class TiendaController extends BaseController
             $precio = (float) ($input['precio_venta'] ?? 0);
             $stock = (int) ($input['stock_actual'] ?? 0);
             $stockMin = (int) ($input['stock_minimo'] ?? 5);
-            $afectId = (int) ($input['tipo_afectacion_id'] ?? 1);
+            $afectId = !empty($input['tipo_afectacion_id']) ? (int) $input['tipo_afectacion_id'] : null;
             $activo = isset($input['activo']) ? (int) $input['activo'] : 1;
 
             if ($codigo === '' || $nombre === '' || $categoria === '' || $precio <= 0 || $stock < 0) {

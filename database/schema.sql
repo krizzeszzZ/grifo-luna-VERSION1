@@ -129,7 +129,6 @@ CREATE TABLE precios_combustible (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     combustible_id TINYINT UNSIGNED NOT NULL,
     precio_galon DECIMAL(10,3) NOT NULL,
-    tipo_afectacion_id TINYINT UNSIGNED NOT NULL,
     vigente_desde DATETIME NOT NULL,
     usuario_id INT UNSIGNED NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -137,7 +136,6 @@ CREATE TABLE precios_combustible (
     INDEX idx_precio_vigencia (combustible_id, vigente_desde),
     CONSTRAINT chk_precio_positivo CHECK (precio_galon > 0),
     CONSTRAINT fk_precios_combustible FOREIGN KEY (combustible_id) REFERENCES combustibles(id),
-    CONSTRAINT fk_precios_afectacion FOREIGN KEY (tipo_afectacion_id) REFERENCES tipos_afectacion_igv(id),
     CONSTRAINT fk_precios_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -443,7 +441,7 @@ CREATE TABLE productos_tienda (
     precio_venta DECIMAL(10,2) NOT NULL,
     stock_actual INT NOT NULL DEFAULT 0,
     stock_minimo INT NOT NULL DEFAULT 5,
-    tipo_afectacion_id TINYINT UNSIGNED NOT NULL,
+    tipo_afectacion_id TINYINT UNSIGNED NULL DEFAULT NULL,
     activo TINYINT(1) NOT NULL DEFAULT 1,
     usuario_id INT UNSIGNED NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -580,13 +578,13 @@ INSERT INTO combustibles (id, codigo, nombre, unidad, color_hex, activo) VALUES
 (3, 'GASOHOL_95', 'Gasohol 95',  'GLN', '#2563EB', 1);
 
 -- Historial de precios (muestra cambio de tarifa y vigencia actual)
-INSERT INTO precios_combustible (id, combustible_id, precio_galon, tipo_afectacion_id, vigente_desde, usuario_id) VALUES
-(1, 1, 16.200, 1, DATE_SUB(NOW(), INTERVAL 15 DAY), 1),
-(2, 2, 17.500, 1, DATE_SUB(NOW(), INTERVAL 15 DAY), 1),
-(3, 3, 19.300, 1, DATE_SUB(NOW(), INTERVAL 15 DAY), 1),
-(4, 1, 16.500, 1, DATE_SUB(NOW(), INTERVAL 3 DAY),  1),
-(5, 2, 17.800, 1, DATE_SUB(NOW(), INTERVAL 3 DAY),  1),
-(6, 3, 19.600, 1, DATE_SUB(NOW(), INTERVAL 3 DAY),  1);
+INSERT INTO precios_combustible (id, combustible_id, precio_galon, vigente_desde, usuario_id) VALUES
+(1, 1, 16.200, DATE_SUB(NOW(), INTERVAL 15 DAY), 1),
+(2, 2, 17.500, DATE_SUB(NOW(), INTERVAL 15 DAY), 1),
+(3, 3, 19.300, DATE_SUB(NOW(), INTERVAL 15 DAY), 1),
+(4, 1, 16.500, DATE_SUB(NOW(), INTERVAL 3 DAY),  1),
+(5, 2, 17.800, DATE_SUB(NOW(), INTERVAL 3 DAY),  1),
+(6, 3, 19.600, DATE_SUB(NOW(), INTERVAL 3 DAY),  1);
 
 -- 3 Tanques (TK-03 Gasohol 95 intencionalmente en 18% para evidenciar alerta bajo 20%)
 INSERT INTO tanques (id, codigo, nombre, combustible_id, capacidad_galones, stock_actual, alerta_minima_pct, activo, usuario_id) VALUES
@@ -698,14 +696,14 @@ INSERT INTO despachos (turno_id, manguera_id, grifero_id, combustible_id, precio
 (2, 3, 4, 2, 5, 17.800, 1, 18.00, 15.000, 226.27, 40.73, 267.00, 'EFECTIVO',  'T1Y-330', NULL, NULL, CONCAT(CURDATE(), ' 09:30:00'), 4),
 (2, 4, 4, 3, 6, 19.600, 1, 18.00, 10.000, 166.10, 29.90, 196.00, 'YAPE_PLIN', 'K8L-991', NULL, NULL, CONCAT(CURDATE(), ' 10:05:00'), 4);
 
--- Productos y ventas de Minimarket
+-- Productos y ventas de Minimarket (tipo_afectacion_id = NULL hereda el parámetro global)
 INSERT INTO productos_tienda (id, codigo, nombre, categoria, precio_venta, stock_actual, stock_minimo, tipo_afectacion_id, activo, usuario_id) VALUES
-(1, 'TND-001', 'Aceite Motor 20W-50 1L',      'Lubricantes', 28.00, 24, 6, 1, 1, 1),
-(2, 'TND-002', 'Refrigerante Verde 1 Galón',   'Lubricantes', 35.00, 12, 4, 1, 1, 1),
-(3, 'TND-003', 'Agua Mineral Sin Gas 625ml',   'Bebidas',      3.00, 60, 12, 1, 1, 1),
-(4, 'TND-004', 'Bebida Energizante 473ml',     'Bebidas',      8.50, 30, 8, 1, 1, 1),
-(5, 'TND-005', 'Ambientador Auto Pino',        'Accesorios',  10.00, 18, 5, 1, 1, 1),
-(6, 'TND-006', 'Galletas Integrales Pack',     'Snacks',       4.50, 40, 10, 1, 1, 1);
+(1, 'TND-001', 'Aceite Motor 20W-50 1L',      'Lubricantes', 28.00, 24, 6, NULL, 1, 1),
+(2, 'TND-002', 'Refrigerante Verde 1 Galón',   'Lubricantes', 35.00, 12, 4, NULL, 1, 1),
+(3, 'TND-003', 'Agua Mineral Sin Gas 625ml',   'Bebidas',      3.00, 60, 12, NULL, 1, 1),
+(4, 'TND-004', 'Bebida Energizante 473ml',     'Bebidas',      8.50, 30, 8, NULL, 1, 1),
+(5, 'TND-005', 'Ambientador Auto Pino',        'Accesorios',  10.00, 18, 5, NULL, 1, 1),
+(6, 'TND-006', 'Galletas Integrales Pack',     'Snacks',       4.50, 40, 10, NULL, 1, 1);
 
 INSERT INTO ventas_tienda (id, turno_id, cajero_id, cliente_id, comprobante_id, medio_pago, op_gravadas, op_exoneradas, igv, total, fecha_hora, usuario_id) VALUES
 (1, 1, 5, 1, 3, 'EFECTIVO',  71.19, 0.00, 12.81, 84.00, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 11:45:00'), 5),

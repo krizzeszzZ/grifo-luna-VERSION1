@@ -13,7 +13,7 @@ class TiendaModel extends BaseModel
         return $this->db->query(
             "SELECT p.*, ta.nombre AS afectacion_nombre, ta.porcentaje_igv, ta.es_gravado
              FROM productos_tienda p
-             INNER JOIN tipos_afectacion_igv ta ON ta.id = p.tipo_afectacion_id
+             LEFT JOIN tipos_afectacion_igv ta ON ta.id = p.tipo_afectacion_id
              {$where}
              ORDER BY p.categoria ASC, p.nombre ASC"
         )->fetchAll();
@@ -21,6 +21,8 @@ class TiendaModel extends BaseModel
 
     public function guardarProducto(?int $id, array $datos, int $usuarioId): int
     {
+        $afectId = !empty($datos['tipo_afectacion_id']) ? (int) $datos['tipo_afectacion_id'] : null;
+
         if ($id) {
             $stmt = $this->db->prepare(
                 'UPDATE productos_tienda
@@ -36,7 +38,7 @@ class TiendaModel extends BaseModel
                 ':precio'     => round((float) $datos['precio_venta'], 2),
                 ':stock'      => (int) $datos['stock_actual'],
                 ':stock_min'  => (int) $datos['stock_minimo'],
-                ':afect_id'   => (int) $datos['tipo_afectacion_id'],
+                ':afect_id'   => $afectId,
                 ':activo'     => (int) $datos['activo'],
                 ':usuario_id' => $usuarioId,
                 ':id'         => $id,
@@ -57,7 +59,7 @@ class TiendaModel extends BaseModel
             ':precio'     => round((float) $datos['precio_venta'], 2),
             ':stock'      => (int) $datos['stock_actual'],
             ':stock_min'  => (int) $datos['stock_minimo'],
-            ':afect_id'   => (int) $datos['tipo_afectacion_id'],
+            ':afect_id'   => $afectId,
             ':activo'     => (int) ($datos['activo'] ?? 1),
             ':usuario_id' => $usuarioId,
         ]);
@@ -94,7 +96,9 @@ class TiendaModel extends BaseModel
         $this->beginTransaction();
         try {
             $turnoActivo = (new TurnoModel())->obtenerActivo();
-            $afectDefecto = (new ParametroModel())->obtenerAfectacionPorDefecto();
+            $paramModel = new ParametroModel();
+            $afectDefecto = $paramModel->obtenerAfectacionPorDefecto();
+            $afectacionesUsadas = [];
 
             $stmtLock = $this->db->prepare('SELECT * FROM productos_tienda WHERE id = :id FOR UPDATE');
             $stmtUpdStock = $this->db->prepare('UPDATE productos_tienda SET stock_actual = :s, usuario_id = :u WHERE id = :id');
@@ -124,11 +128,15 @@ class TiendaModel extends BaseModel
                 $nuevoStock = (int) $prod['stock_actual'] - $cant;
                 $stmtUpdStock->execute([':s' => $nuevoStock, ':u' => $cajeroId, ':id' => $prodId]);
 
+                $afectProdId = $prod['tipo_afectacion_id'] !== null ? (int) $prod['tipo_afectacion_id'] : null;
+                $afectLinea = $paramModel->resolverAfectacion($afectProdId);
+                $afectacionesUsadas[(int) $afectLinea['id']] = $afectLinea;
+
                 $subtotal = round((float) $prod['precio_venta'] * $cant, 2);
                 $desglose = SunatHelper::desglosarDesdeTotal(
                     $subtotal,
-                    (float) $afectDefecto['porcentaje_igv'],
-                    (bool) $afectDefecto['es_gravado']
+                    (float) $afectLinea['porcentaje_igv'],
+                    (bool) $afectLinea['es_gravado']
                 );
 
                 $opGravadas = round($opGravadas + $desglose['op_gravadas'], 2);
@@ -146,11 +154,13 @@ class TiendaModel extends BaseModel
                 ];
             }
 
+            $afectComprobante = count($afectacionesUsadas) === 1 ? reset($afectacionesUsadas) : $afectDefecto;
+
             $comprobante = (new ComprobanteModel())->generarEnTransaccion(
                 $tipoComp,
                 $clienteId,
                 $placa,
-                $afectDefecto,
+                $afectComprobante,
                 [
                     'op_gravadas'   => $opGravadas,
                     'op_exoneradas' => $opExoneradas,
