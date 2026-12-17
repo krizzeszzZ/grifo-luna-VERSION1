@@ -1,0 +1,23 @@
+# GRIFO LUNA - Reglas Apache para hosting compartido (subdirectorio o raíz)
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Bloquear acceso directo por HTTP a carpetas internas sensibles
+    RewriteRule ^(config|controllers|models|helpers|database|logs|views|docs)/ - [F,L]
+
+    # Permitir archivos estáticos existentes (CSS, JS, SVG, PNG)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+
+    # Redirigir todo lo demás al front controller manteniendo query string
+    RewriteRule ^(.*)$ index.php?route=$1 [QSA,L]
+</IfModule>
+
+# Cabeceras básicas de seguridad
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>

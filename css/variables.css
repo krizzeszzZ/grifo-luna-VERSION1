@@ -1,0 +1,123 @@
+/* Variables globales de diseño y temas (Claro / Oscuro) - GRIFO LUNA */
+:root {
+  /* Marca principal: Azul marino profundo + Ámbar cálido */
+  --color-navy-950: #071426;
+  --color-navy-900: #0f2744;
+  --color-navy-800: #1a3b66;
+  --color-navy-700: #295285;
+
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #d97706;
+  --color-amber-400: #fbbf24;
+  --color-amber-100: #fef3c7;
+
+  /* Colores fijos por combustible (uso uniforme en tarjetas, gráficos e insignias) */
+  --fuel-diesel: #2563eb;
+  --fuel-diesel-bg: #eff6ff;
+  --fuel-diesel-text: #1e40af;
+
+  --fuel-g90: #f59e0b;
+  --fuel-g90-bg: #fffbeb;
+  --fuel-g90-text: #92400e;
+
+  --fuel-g95: #7c3aed;
+  --fuel-g95-bg: #f5f3ff;
+  --fuel-g95-text: #5b21b6;
+
+  /* Superficies y texto (modo claro con contraste >= 4.5:1) */
+  --color-bg: #f3f6fa;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f8fafc;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+
+  --color-text: #0f172a;
+  --color-text-muted: #475569;
+  --color-text-inverse: #ffffff;
+
+  /* Estados semánticos */
+  --color-success: #10b981;
+  --color-success-bg: #dcfce7;
+  --color-success-text: #065f46;
+
+  --color-warning: #f59e0b;
+  --color-warning-bg: #fef3c7;
+  --color-warning-text: #92400e;
+
+  --color-danger: #ef4444;
+  --color-danger-bg: #fee2e2;
+  --color-danger-text: #991b1b;
+
+  --color-info: #0ea5e9;
+  --color-info-bg: #e0f2fe;
+  --color-info-text: #075985;
+
+  /* Efectos, tipografía y dimensiones */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.07);
+  --shadow-lg: 0 16px 36px rgba(7, 20, 38, 0.16);
+  --glow-amber: 0 4px 16px rgba(245, 158, 11, 0.35);
+
+  --focus-ring: 0 0 0 3px rgba(245, 158, 11, 0.38);
+  --skeleton-base: #e2e8f0;
+  --skeleton-shine: #f1f5f9;
+
+  --sidebar-width: 264px;
+  --sidebar-collapsed: 76px;
+  --topbar-height: 68px;
+  --transition: 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Modo oscuro activado desde el interruptor o prefers-color-scheme */
+[data-theme="dark"] {
+  --color-bg: #0b1320;
+  --color-surface: #131e30;
+  --color-surface-alt: #1a273d;
+  --color-border: #26364f;
+  --color-border-strong: #374b6b;
+
+  --color-text: #f1f5f9;
+  --color-text-muted: #94a3b8;
+  --color-text-inverse: #ffffff;
+
+  --color-navy-950: #050d1a;
+  --color-navy-900: #0d2038;
+  --color-navy-800: #18365c;
+  --color-navy-700: #3b82f6;
+
+  --color-amber-500: #fbbf24;
+  --color-amber-600: #f59e0b;
+  --color-amber-100: rgba(245, 158, 11, 0.2);
+
+  --fuel-diesel-bg: rgba(37, 99, 235, 0.2);
+  --fuel-diesel-text: #93c5fd;
+  --fuel-g90-bg: rgba(245, 158, 11, 0.2);
+  --fuel-g90-text: #fcd34d;
+  --fuel-g95-bg: rgba(124, 58, 237, 0.22);
+  --fuel-g95-text: #c4b5fd;
+
+  --color-success-bg: rgba(16, 185, 129, 0.18);
+  --color-success-text: #6ee7b7;
+
+  --color-warning-bg: rgba(245, 158, 11, 0.18);
+  --color-warning-text: #fcd34d;
+
+  --color-danger-bg: rgba(239, 68, 68, 0.2);
+  --color-danger-text: #fca5a5;
+
+  --color-info-bg: rgba(14, 165, 233, 0.2);
+  --color-info-text: #7dd3fc;
+
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 8px 22px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 20px 44px rgba(0, 0, 0, 0.5);
+
+  --skeleton-base: #1e2d45;
+  --skeleton-shine: #273957;
+}

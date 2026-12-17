@@ -1,0 +1,7 @@
+# Exclusiones de Git para GRIFO LUNA
+config/config.php
+logs/*.log
+.DS_Store
+Thumbs.db
+*.bak
+*.tmp
