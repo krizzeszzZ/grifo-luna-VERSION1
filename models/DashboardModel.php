@@ -31,14 +31,15 @@ class DashboardModel extends BaseModel
         }
         $condDesp = implode(' AND ', $whereDesp);
 
-        // 1A. Galones y soles por combustible
+        // 1A. Galones y soles por combustible (excluyendo comprobantes ANULADO; vales sin comprobante sí cuentan)
         $stmtComb = $this->db->prepare(
             "SELECT c.id, c.nombre, c.color_hex,
-                    COALESCE(SUM(d.galones), 0) AS galones,
-                    COALESCE(SUM(d.total), 0) AS soles,
-                    COUNT(d.id) AS operaciones
+                    COALESCE(SUM(CASE WHEN d.id IS NOT NULL AND (cp.id IS NULL OR cp.estado <> 'ANULADO') THEN d.galones ELSE 0 END), 0) AS galones,
+                    COALESCE(SUM(CASE WHEN d.id IS NOT NULL AND (cp.id IS NULL OR cp.estado <> 'ANULADO') THEN d.total ELSE 0 END), 0) AS soles,
+                    COALESCE(SUM(CASE WHEN d.id IS NOT NULL AND (cp.id IS NULL OR cp.estado <> 'ANULADO') THEN 1 ELSE 0 END), 0) AS operaciones
              FROM combustibles c
              LEFT JOIN despachos d ON d.combustible_id = c.id AND {$condDesp}
+             LEFT JOIN comprobantes cp ON cp.id = d.comprobante_id
              WHERE c.activo = 1
              GROUP BY c.id, c.nombre, c.color_hex
              ORDER BY c.id ASC"
@@ -52,7 +53,8 @@ class DashboardModel extends BaseModel
                     COALESCE(SUM(d.galones), 0) AS galones,
                     COALESCE(SUM(d.total), 0) AS soles
              FROM despachos d
-             WHERE {$condDesp}
+             LEFT JOIN comprobantes cp ON cp.id = d.comprobante_id
+             WHERE {$condDesp} AND (cp.id IS NULL OR cp.estado <> 'ANULADO')
              GROUP BY DATE(d.fecha_hora)
              ORDER BY fecha ASC"
         );
@@ -62,10 +64,11 @@ class DashboardModel extends BaseModel
         // 1C. Galones por turno
         $stmtTurno = $this->db->prepare(
             "SELECT t.id, t.codigo, t.fecha, t.numero_turno, t.estado,
-                    COALESCE(SUM(d.galones), 0) AS galones,
-                    COALESCE(SUM(d.total), 0) AS soles
+                    COALESCE(SUM(CASE WHEN d.id IS NOT NULL AND (cp.id IS NULL OR cp.estado <> 'ANULADO') THEN d.galones ELSE 0 END), 0) AS galones,
+                    COALESCE(SUM(CASE WHEN d.id IS NOT NULL AND (cp.id IS NULL OR cp.estado <> 'ANULADO') THEN d.total ELSE 0 END), 0) AS soles
              FROM turnos t
              LEFT JOIN despachos d ON d.turno_id = t.id" . ($combustibleId ? ' AND d.combustible_id = :comb_id' : '') . "
+             LEFT JOIN comprobantes cp ON cp.id = d.comprobante_id
              WHERE t.fecha BETWEEN :desde AND :hasta" . ($turnoId ? ' AND t.id = :turno_id' : '') . "
              GROUP BY t.id, t.codigo, t.fecha, t.numero_turno, t.estado
              ORDER BY t.id DESC
@@ -88,7 +91,8 @@ class DashboardModel extends BaseModel
                     COALESCE(SUM(d.galones), 0) AS galones,
                     COUNT(*) AS cantidad
              FROM despachos d
-             WHERE {$condDesp}
+             LEFT JOIN comprobantes cp ON cp.id = d.comprobante_id
+             WHERE {$condDesp} AND (cp.id IS NULL OR cp.estado <> 'ANULADO')
              GROUP BY d.medio_pago
              ORDER BY soles DESC"
         );
@@ -156,16 +160,17 @@ class DashboardModel extends BaseModel
         // 5. Saldo de crédito usado por cliente frente a su límite
         $creditos = (new CreditoModel())->listarClientesCredito();
 
-        // 6. Ventas de tienda vs. ventas de combustible
+        // 6. Ventas de tienda vs. ventas de combustible (excluyendo comprobantes ANULADO)
         $stmtCombTotal = $this->db->prepare(
             "SELECT COALESCE(SUM(d.total), 0) AS total_soles, COALESCE(SUM(d.galones), 0) AS total_galones
              FROM despachos d
-             WHERE {$condDesp}"
+             LEFT JOIN comprobantes cp ON cp.id = d.comprobante_id
+             WHERE {$condDesp} AND (cp.id IS NULL OR cp.estado <> 'ANULADO')"
         );
         $stmtCombTotal->execute($paramsDesp);
         $totComb = $stmtCombTotal->fetch();
 
-        $whereTienda = ['DATE(vt.fecha_hora) BETWEEN :desde AND :hasta'];
+        $whereTienda = ['DATE(vt.fecha_hora) BETWEEN :desde AND :hasta', "(cp.id IS NULL OR cp.estado <> 'ANULADO')"];
         $paramsTienda = [':desde' => $desde, ':hasta' => $hasta];
         if ($turnoId) {
             $whereTienda[] = 'vt.turno_id = :turno_id';
@@ -174,10 +179,32 @@ class DashboardModel extends BaseModel
         $stmtTiendaTotal = $this->db->prepare(
             'SELECT COALESCE(SUM(vt.total), 0) AS total_soles, COUNT(*) AS operaciones
              FROM ventas_tienda vt
+             LEFT JOIN comprobantes cp ON cp.id = vt.comprobante_id
              WHERE ' . implode(' AND ', $whereTienda)
         );
         $stmtTiendaTotal->execute($paramsTienda);
         $totTienda = $stmtTiendaTotal->fetch();
+
+        // 7. Anulaciones del período (Notas de Crédito emitidas)
+        $whereNc = ['DATE(nc.fecha_emision) BETWEEN :desde AND :hasta'];
+        $paramsNc = [':desde' => $desde, ':hasta' => $hasta];
+        if ($combustibleId) {
+            $whereNc[] = 'EXISTS (SELECT 1 FROM despachos d WHERE d.comprobante_id = nc.comprobante_afectado_id AND d.combustible_id = :comb_id)';
+            $paramsNc[':comb_id'] = $combustibleId;
+        }
+        if ($turnoId) {
+            $whereNc[] = '(EXISTS (SELECT 1 FROM despachos d WHERE d.comprobante_id = nc.comprobante_afectado_id AND d.turno_id = :turno_id_d)
+                           OR EXISTS (SELECT 1 FROM ventas_tienda vt WHERE vt.comprobante_id = nc.comprobante_afectado_id AND vt.turno_id = :turno_id_v))';
+            $paramsNc[':turno_id_d'] = $turnoId;
+            $paramsNc[':turno_id_v'] = $turnoId;
+        }
+        $stmtNc = $this->db->prepare(
+            'SELECT COUNT(*) AS cantidad, COALESCE(SUM(nc.total), 0) AS monto
+             FROM notas_credito nc
+             WHERE ' . implode(' AND ', $whereNc)
+        );
+        $stmtNc->execute($paramsNc);
+        $totAnulaciones = $stmtNc->fetch();
 
         $combustiblesLista = (new CombustibleModel())->listarActivos();
         $turnosLista = (new TurnoModel())->listar(15);
@@ -199,6 +226,8 @@ class DashboardModel extends BaseModel
                 'total_tienda_sol'      => round((float) ($totTienda['total_soles'] ?? 0), 2),
                 'ventas_tienda_ops'     => (int) ($totTienda['operaciones'] ?? 0),
                 'tanques_en_alerta'     => count(array_filter($tanques, static fn ($t) => $t['en_alerta'])),
+                'anulaciones_cantidad'  => (int) ($totAnulaciones['cantidad'] ?? 0),
+                'anulaciones_monto'     => round((float) ($totAnulaciones['monto'] ?? 0), 2),
             ],
             'por_combustible'  => $porCombustible,
             'por_dia'          => $porDia,

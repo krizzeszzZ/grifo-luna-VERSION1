@@ -7,7 +7,7 @@ declare(strict_types=1);
 
 class TanqueModel extends BaseModel
 {
-    public function listarTodos(float $umbralAlerta = 20.0): array
+    public function listarTodos(?float $umbralAlerta = null): array
     {
         $rows = $this->db->query(
             'SELECT t.id, t.codigo, t.nombre, t.combustible_id, c.nombre AS combustible_nombre, c.color_hex,
@@ -21,7 +21,7 @@ class TanqueModel extends BaseModel
             $cap = (float) $r['capacidad_galones'];
             $stk = (float) $r['stock_actual'];
             $pct = $cap > 0 ? round(($stk / $cap) * 100, 2) : 0.0;
-            $umbralEfectivo = max($umbralAlerta, (float) $r['alerta_minima_pct']);
+            $umbralEfectivo = $umbralAlerta !== null ? $umbralAlerta : (float) $r['alerta_minima_pct'];
             $r['porcentaje_stock'] = $pct;
             $r['capacidad_libre'] = round($cap - $stk, 3);
             $r['en_alerta'] = $pct < $umbralEfectivo;

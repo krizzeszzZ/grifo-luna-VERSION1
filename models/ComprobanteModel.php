@@ -274,6 +274,8 @@ class ComprobanteModel extends BaseModel
 
     /**
      * Anula un comprobante emitido creando su Nota de Crédito correlativa (nunca elimina el registro).
+     * Decisión de diseño: los galones de un despacho anulado NO vuelven al tanque ni generan movimiento
+     * de reposición en movimientos_tanque, porque el combustible ya salió físicamente por la manguera.
      */
     public function anularConNotaCredito(int $comprobanteId, string $motivoCodigo, string $motivoDescripcion, int $usuarioId): array
     {

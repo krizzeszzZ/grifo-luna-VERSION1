@@ -108,14 +108,14 @@ class TurnoModel extends BaseModel
              ORDER BY t.id ASC'
         )->fetchAll();
 
-        // Totales vendidos por grifero (para arqueo)
+        // Totales vendidos por grifero (para arqueo; excluye comprobantes ANULADO mientras el turno sigue abierto)
         $stmtG = $this->db->prepare(
             "SELECT u.id AS grifero_id, u.nombre_completo AS grifero_nombre,
-                    COALESCE(SUM(CASE WHEN d.medio_pago = 'EFECTIVO' THEN d.total ELSE 0 END), 0) AS efectivo_sistema,
-                    COALESCE(SUM(CASE WHEN d.medio_pago IN ('TARJETA','YAPE_PLIN') THEN d.total ELSE 0 END), 0) AS tarjetas_sistema,
-                    COALESCE(SUM(CASE WHEN d.medio_pago = 'VALE_CREDITO' THEN d.total ELSE 0 END), 0) AS vales_sistema,
-                    COALESCE(SUM(d.total), 0) AS total_sistema,
-                    COALESCE(SUM(d.galones), 0) AS galones_sistema
+                    COALESCE(SUM(CASE WHEN d.medio_pago = 'EFECTIVO' AND (cp.id IS NULL OR cp.estado <> 'ANULADO') THEN d.total ELSE 0 END), 0) AS efectivo_sistema,
+                    COALESCE(SUM(CASE WHEN d.medio_pago IN ('TARJETA','YAPE_PLIN') AND (cp.id IS NULL OR cp.estado <> 'ANULADO') THEN d.total ELSE 0 END), 0) AS tarjetas_sistema,
+                    COALESCE(SUM(CASE WHEN d.medio_pago = 'VALE_CREDITO' AND (cp.id IS NULL OR cp.estado <> 'ANULADO') THEN d.total ELSE 0 END), 0) AS vales_sistema,
+                    COALESCE(SUM(CASE WHEN d.id IS NOT NULL AND (cp.id IS NULL OR cp.estado <> 'ANULADO') THEN d.total ELSE 0 END), 0) AS total_sistema,
+                    COALESCE(SUM(CASE WHEN d.id IS NOT NULL AND (cp.id IS NULL OR cp.estado <> 'ANULADO') THEN d.galones ELSE 0 END), 0) AS galones_sistema
              FROM (
                  SELECT DISTINCT grifero_id FROM turno_griferos WHERE turno_id = :t1
                  UNION
@@ -123,6 +123,7 @@ class TurnoModel extends BaseModel
              ) g
              INNER JOIN usuarios u ON u.id = g.grifero_id
              LEFT JOIN despachos d ON d.turno_id = :t3 AND d.grifero_id = u.id
+             LEFT JOIN comprobantes cp ON cp.id = d.comprobante_id
              GROUP BY u.id, u.nombre_completo
              ORDER BY u.nombre_completo"
         );

@@ -4,7 +4,7 @@
 window.Modules = window.Modules || {};
 
 window.Modules.dashboard = (function () {
-  const STORAGE_KEY = 'grifo_luna_dash_widgets_v1';
+  const STORAGE_PREFIX = 'grifo_luna_dash_prefs_v1_';
   const WIDGETS = [
     { id: 'w_combustible', label: '1. Galones por combustible, día y turno' },
     { id: 'w_medios', label: '2. Ventas por medio de pago' },
@@ -14,19 +14,58 @@ window.Modules.dashboard = (function () {
     { id: 'w_tienda_comb', label: '6. Ventas de tienda vs. combustible' }
   ];
 
-  function getPrefs() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch (_) {}
+  function getStorageKey() {
+    const username = window.GRIFO_CONFIG?.user?.username || 'anonimo';
+    return `${STORAGE_PREFIX}${username}`;
+  }
+
+  function defaultWidgetMap() {
     const def = {};
     WIDGETS.forEach((w) => { def[w.id] = true; });
     return def;
   }
 
-  function savePrefs(prefs) {
+  function getUserPrefs() {
+    const defaults = { widgets: defaultWidgetMap(), desde: '', hasta: '' };
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+      const raw = localStorage.getItem(getStorageKey());
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          const widgetsSrc = parsed.widgets && typeof parsed.widgets === 'object' ? parsed.widgets : parsed;
+          const widgets = defaultWidgetMap();
+          WIDGETS.forEach((w) => {
+            if (typeof widgetsSrc[w.id] === 'boolean') {
+              widgets[w.id] = widgetsSrc[w.id];
+            }
+          });
+          return {
+            widgets,
+            desde: typeof parsed.desde === 'string' ? parsed.desde : '',
+            hasta: typeof parsed.hasta === 'string' ? parsed.hasta : ''
+          };
+        }
+      }
+    } catch (_) {}
+    return defaults;
+  }
+
+  function saveUserPrefs(partial) {
+    const current = getUserPrefs();
+    const merged = {
+      widgets: partial.widgets ? { ...current.widgets, ...partial.widgets } : current.widgets,
+      desde: partial.desde !== undefined ? partial.desde : current.desde,
+      hasta: partial.hasta !== undefined ? partial.hasta : current.hasta
+    };
+    try {
+      localStorage.setItem(getStorageKey(), JSON.stringify(merged));
+    } catch (_) {}
+    return merged;
+  }
+
+  function resetUserPrefs() {
+    try {
+      localStorage.removeItem(getStorageKey());
     } catch (_) {}
   }
 
@@ -34,10 +73,11 @@ window.Modules.dashboard = (function () {
     const hoy = new Date();
     const hace7 = new Date(Date.now() - 7 * 86400000);
     const fmtDate = (d) => d.toISOString().slice(0, 10);
+    const saved = getUserPrefs();
 
     let state = {
-      desde: fmtDate(hace7),
-      hasta: fmtDate(hoy),
+      desde: saved.desde || fmtDate(hace7),
+      hasta: saved.hasta || fmtDate(hoy),
       combustible_id: '',
       turno_id: ''
     };
@@ -53,7 +93,7 @@ window.Modules.dashboard = (function () {
     }
 
     function draw(data) {
-      const prefs = getPrefs();
+      const prefs = getUserPrefs().widgets;
       const k = data.kpis;
       const umbral = data.parametros.umbral_alerta_tanque;
       const afect = data.parametros.afectacion_igv;
@@ -75,7 +115,10 @@ window.Modules.dashboard = (function () {
               <h2 class="card-title">${Icons.get('dashboard', 20)}Panel Gerencial y Operativo</h2>
               <small class="text-muted">Régimen IGV activo: <strong>${UI.esc(afect.nombre)}</strong> · Umbral alerta tanques: <strong>${umbral}%</strong></small>
             </div>
-            <button type="button" id="dash-btn-config" class="btn btn-outline btn-sm">${Icons.get('sliders', 15)} Personalizar tarjetas</button>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+              <button type="button" id="dash-btn-config" class="btn btn-outline btn-sm">${Icons.get('sliders', 15)} Personalizar tarjetas</button>
+              <button type="button" id="dash-btn-reset" class="btn btn-outline btn-sm">Restablecer vista</button>
+            </div>
           </div>
 
           <form id="dash-filters" class="toolbar">
@@ -147,6 +190,14 @@ window.Modules.dashboard = (function () {
             </div>
             <span class="kpi-value mono">${k.tanques_en_alerta} / ${data.tanques.length}</span>
             <span class="kpi-sub">Umbral bajo ${umbral}% de capacidad</span>
+          </div>
+          <div class="kpi-card ${Number(k.anulaciones_cantidad || 0) > 0 ? 'warning' : ''}">
+            <div class="kpi-head">
+              <span class="kpi-label">Anulaciones del Período</span>
+              <span class="kpi-icon-circle">${Icons.get('xCircle', 19)}</span>
+            </div>
+            <span class="kpi-value mono">${Number(k.anulaciones_cantidad || 0)} · ${UI.moneda(k.anulaciones_monto || 0)}</span>
+            <span class="kpi-sub">Notas de crédito emitidas</span>
           </div>
         </section>
 
@@ -402,11 +453,24 @@ window.Modules.dashboard = (function () {
         state.hasta = document.getElementById('df-hasta').value;
         state.combustible_id = document.getElementById('df-comb').value;
         state.turno_id = document.getElementById('df-turno').value;
+        saveUserPrefs({ desde: state.desde, hasta: state.hasta });
+        loadAndDraw();
+      });
+
+      document.getElementById('dash-btn-reset').addEventListener('click', () => {
+        resetUserPrefs();
+        state = {
+          desde: fmtDate(hace7),
+          hasta: fmtDate(hoy),
+          combustible_id: '',
+          turno_id: ''
+        };
+        UI.toast('Vista del dashboard restablecida.');
         loadAndDraw();
       });
 
       document.getElementById('dash-btn-config').addEventListener('click', () => {
-        const current = getPrefs();
+        const current = getUserPrefs().widgets;
         const checksHtml = WIDGETS.map((w) => `
           <label style="display:flex; align-items:center; gap:0.55rem; margin-bottom:0.6rem; cursor:pointer;">
             <input type="checkbox" class="dash-w-chk" value="${w.id}" ${current[w.id] ? 'checked' : ''}>
@@ -427,7 +491,7 @@ window.Modules.dashboard = (function () {
           modal.querySelectorAll('.dash-w-chk').forEach((chk) => {
             next[chk.value] = chk.checked;
           });
-          savePrefs(next);
+          saveUserPrefs({ widgets: next });
           modal.remove();
           draw(data);
           UI.toast('Preferencias de dashboard guardadas.');
