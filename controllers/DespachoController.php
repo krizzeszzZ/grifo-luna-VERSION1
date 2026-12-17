@@ -11,7 +11,9 @@ class DespachoController extends BaseController
     {
         $this->execute('DespachoController::inicial', function (): void {
             $this->requireRoles(['admin', 'supervisor', 'grifero']);
-            $turno = (new TurnoModel())->obtenerActivo();
+            $turnoModel = new TurnoModel();
+            $turno = $turnoModel->obtenerActivo();
+            $asignaciones = $turno ? $turnoModel->listarAsignaciones((int) $turno['id']) : [];
             $mangueras = (new SurtidorModel())->listarMangueras(true);
             $precios = (new PrecioModel())->listarVigentesActuales();
             $clientes = (new ClienteModel())->listar('');
@@ -21,6 +23,7 @@ class DespachoController extends BaseController
 
             Response::ok('Datos de despacho cargados.', [
                 'turno_activo' => $turno,
+                'asignaciones' => $asignaciones,
                 'mangueras'    => $mangueras,
                 'precios'      => $precios,
                 'clientes'     => $clientes,
@@ -55,7 +58,7 @@ class DespachoController extends BaseController
                 throw new InvalidArgumentException('Seleccione una manguera.');
             }
 
-            $res = (new DespachoModel())->registrar($input, (int) $user['id']);
+            $res = (new DespachoModel())->registrar($input, (int) $user['id'], (string) $user['rol_codigo']);
             Response::ok('Despacho registrado correctamente.', $res);
         });
     }

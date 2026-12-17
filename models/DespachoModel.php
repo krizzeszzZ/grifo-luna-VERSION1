@@ -38,7 +38,7 @@ class DespachoModel extends BaseModel
         return $stmt->fetchAll();
     }
 
-    public function registrar(array $datos, int $usuarioId): array
+    public function registrar(array $datos, int $usuarioId, string $rolCodigo = 'grifero'): array
     {
         $this->beginTransaction();
         try {
@@ -49,14 +49,18 @@ class DespachoModel extends BaseModel
             }
             $turnoId = (int) $turno['id'];
 
-            // 2. Bloquear manguera y obtener su tanque/combustible
+            // 2. Bloquear manguera y obtener su tanque/combustible/surtidor
             $mangueraId = (int) $datos['manguera_id'];
             $manguera = (new SurtidorModel())->bloquearManguera($mangueraId);
             if ((int) $manguera['activo'] !== 1) {
                 throw new DomainException('La manguera seleccionada está inactiva.');
             }
+            $surtidorId = (int) $manguera['surtidor_id'];
             $combustibleId = (int) $manguera['combustible_id'];
             $tanqueId = (int) $manguera['tanque_id'];
+
+            // 2b. Resolver grifero según rol y validar asignación al surtidor en este turno
+            $griferoId = $this->resolverYValidarGrifero($turnoId, $surtidorId, $datos, $usuarioId, $rolCodigo);
 
             // 3. Precio vigente EN ESTE MOMENTO (historial) y afectación IGV parametrizable
             $ahora = date('Y-m-d H:i:s');
@@ -187,7 +191,6 @@ class DespachoModel extends BaseModel
             }
 
             // 7. Guardar despacho con precio histórico usado y desglose IGV
-            $griferoId = !empty($datos['grifero_id']) ? (int) $datos['grifero_id'] : $usuarioId;
             $stmtDesp = $this->db->prepare(
                 'INSERT INTO despachos
                  (turno_id, manguera_id, grifero_id, combustible_id, precio_combustible_id, precio_unitario,
@@ -222,6 +225,7 @@ class DespachoModel extends BaseModel
             $despachoId = (int) $this->db->lastInsertId();
             (new AuditoriaModel())->registrar($usuarioId, 'DESPACHO', 'despachos', $despachoId, [
                 'manguera_id' => $mangueraId,
+                'grifero_id'  => $griferoId,
                 'galones'     => $galones,
                 'total'       => $total,
                 'medio_pago'  => $medioPago,
@@ -246,5 +250,52 @@ class DespachoModel extends BaseModel
             $this->rollBack();
             throw $e;
         }
+    }
+
+    private function resolverYValidarGrifero(
+        int $turnoId,
+        int $surtidorId,
+        array $datos,
+        int $usuarioId,
+        string $rolCodigo
+    ): int {
+        if ($rolCodigo === 'grifero') {
+            $griferoId = $usuarioId;
+        } elseif (in_array($rolCodigo, ['supervisor', 'admin'], true)) {
+            $griferoId = (int) ($datos['grifero_id'] ?? 0);
+            if ($griferoId <= 0) {
+                throw new InvalidArgumentException('Debe seleccionar el grifero que realiza el despacho.');
+            }
+        } else {
+            throw new DomainException('Su rol no está autorizado para registrar despachos.');
+        }
+
+        $stmtAsig = $this->db->prepare(
+            'SELECT id
+             FROM turno_griferos
+             WHERE turno_id = :turno_id
+               AND grifero_id = :grifero_id
+               AND surtidor_id = :surtidor_id
+             LIMIT 1'
+        );
+        $stmtAsig->execute([
+            ':turno_id'    => $turnoId,
+            ':grifero_id'  => $griferoId,
+            ':surtidor_id' => $surtidorId,
+        ]);
+
+        if (!$stmtAsig->fetch()) {
+            $stmtGrif = $this->db->prepare('SELECT nombre_completo FROM usuarios WHERE id = :id LIMIT 1');
+            $stmtGrif->execute([':id' => $griferoId]);
+            $nombreGrifero = $stmtGrif->fetchColumn() ?: "#{$griferoId}";
+
+            $stmtSurt = $this->db->prepare('SELECT nombre FROM surtidores WHERE id = :id LIMIT 1');
+            $stmtSurt->execute([':id' => $surtidorId]);
+            $nombreSurtidor = $stmtSurt->fetchColumn() ?: "#{$surtidorId}";
+
+            throw new DomainException("El grifero {$nombreGrifero} no está asignado al surtidor {$nombreSurtidor} en este turno.");
+        }
+
+        return $griferoId;
     }
 }

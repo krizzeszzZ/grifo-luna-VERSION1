@@ -28,12 +28,42 @@ window.Modules.despacho = (function () {
       return;
     }
 
+    const user = window.GRIFO_CONFIG?.user || {};
+    const rolCodigo = user.rol_codigo || '';
+    const esGrifero = rolCodigo === 'grifero';
+    const esSupervisorOAdmin = rolCodigo === 'supervisor' || rolCodigo === 'admin';
+
     const precioPorComb = {};
     data.precios.forEach((p) => {
       precioPorComb[p.combustible_id] = p;
     });
 
-    let selectedManguera = data.mangueras[0] || null;
+    function getManguerasVisibles() {
+      if (!esGrifero) return data.mangueras;
+      const asignaciones = Array.isArray(data.asignaciones) ? data.asignaciones : [];
+      const surtidoresAsignados = new Set(
+        asignaciones
+          .filter((a) => Number(a.grifero_id) === Number(user.id))
+          .map((a) => Number(a.surtidor_id))
+      );
+      return data.mangueras.filter((m) => surtidoresAsignados.has(Number(m.surtidor_id)));
+    }
+
+    function getGriferosParaManguera(manguera) {
+      if (!manguera) return [];
+      const asignaciones = Array.isArray(data.asignaciones) ? data.asignaciones : [];
+      const vistos = new Set();
+      return asignaciones.filter((a) => {
+        if (Number(a.surtidor_id) !== Number(manguera.surtidor_id)) return false;
+        const gId = Number(a.grifero_id);
+        if (vistos.has(gId)) return false;
+        vistos.add(gId);
+        return true;
+      });
+    }
+
+    let selectedManguera = getManguerasVisibles()[0] || null;
+    let selectedGriferoId = null;
     let modo = 'MONTO';
     let validacionCredito = null;
 
@@ -47,25 +77,37 @@ window.Modules.despacho = (function () {
       const afect = data.afectacion;
       const tasa = Number(afect.porcentaje_igv || 0);
       const esGravado = Number(afect.es_gravado) === 1;
+      const manguerasVisibles = getManguerasVisibles();
+      if (!selectedManguera || !manguerasVisibles.some((m) => Number(m.id) === Number(selectedManguera.id))) {
+        selectedManguera = manguerasVisibles[0] || null;
+      }
+      const griferosSurtidor = esSupervisorOAdmin ? getGriferosParaManguera(selectedManguera) : [];
+      if (esSupervisorOAdmin) {
+        if (!griferosSurtidor.some((g) => Number(g.grifero_id) === Number(selectedGriferoId))) {
+          selectedGriferoId = griferosSurtidor[0] ? Number(griferosSurtidor[0].grifero_id) : null;
+        }
+      }
 
-      const mangueraTiles = data.mangueras.map((m) => {
-        const p = precioPorComb[m.combustible_id];
-        const sel = selectedManguera && selectedManguera.id === m.id ? 'selected' : '';
-        const fKey = UI.fuelKey(m.combustible_nombre);
-        return `
-          <button type="button" class="touch-tile fuel-${fKey} ${sel}" data-manguera-id="${m.id}">
-            <div class="touch-tile-top">
-              <span class="badge badge-fuel-${fKey}">${UI.esc(m.surtidor_codigo)} · ${UI.esc(m.codigo)}</span>
-              <span style="color:${UI.fuelColor(m.combustible_nombre)};">${Icons.get('fuel', 19)}</span>
-            </div>
-            <strong style="font-size:1.08rem;">${UI.esc(m.combustible_nombre)}</strong>
-            <span class="mono touch-tile-price">
-              ${p ? UI.moneda(p.precio_galon) : 'Sin precio'} <small class="text-muted" style="font-size:0.75rem;">/ gln</small>
-            </span>
-            <small class="text-muted mono">Tanque: ${UI.galones(m.tanque_stock)} gln</small>
-          </button>
-        `;
-      }).join('');
+      const mangueraTiles = manguerasVisibles.length
+        ? manguerasVisibles.map((m) => {
+          const p = precioPorComb[m.combustible_id];
+          const sel = selectedManguera && selectedManguera.id === m.id ? 'selected' : '';
+          const fKey = UI.fuelKey(m.combustible_nombre);
+          return `
+            <button type="button" class="touch-tile fuel-${fKey} ${sel}" data-manguera-id="${m.id}">
+              <div class="touch-tile-top">
+                <span class="badge badge-fuel-${fKey}">${UI.esc(m.surtidor_codigo)} · ${UI.esc(m.codigo)}</span>
+                <span style="color:${UI.fuelColor(m.combustible_nombre)};">${Icons.get('fuel', 19)}</span>
+              </div>
+              <strong style="font-size:1.08rem;">${UI.esc(m.combustible_nombre)}</strong>
+              <span class="mono touch-tile-price">
+                ${p ? UI.moneda(p.precio_galon) : 'Sin precio'} <small class="text-muted" style="font-size:0.75rem;">/ gln</small>
+              </span>
+              <small class="text-muted mono">Tanque: ${UI.galones(m.tanque_stock)} gln</small>
+            </button>
+          `;
+        }).join('')
+        : `<div class="alert alert-warning" style="grid-column:1 / -1;">${Icons.get('alert', 18)}<span>No tienes surtidores asignados en el turno activo. Solicita al supervisor que te asigne un surtidor.</span></div>`;
 
       const clienteOptions = data.clientes.map((c) =>
         `<option value="${c.id}" data-doc-tipo="${c.tipo_doc_abrev}" data-doc-num="${UI.esc(c.numero_documento)}">${UI.esc(c.tipo_doc_abrev)} ${UI.esc(c.numero_documento)} - ${UI.esc(c.razon_social_nombre)}</option>`
@@ -132,6 +174,17 @@ window.Modules.despacho = (function () {
             </div>
 
             <form id="desp-form">
+              ${esSupervisorOAdmin ? `
+                <div class="form-group">
+                  <label class="form-label" for="desp-grifero">Grifero que Despacha</label>
+                  <select id="desp-grifero" class="form-control" ${griferosSurtidor.length ? '' : 'disabled'}>
+                    ${griferosSurtidor.length
+                      ? griferosSurtidor.map((g) => `<option value="${g.grifero_id}" ${Number(g.grifero_id) === Number(selectedGriferoId) ? 'selected' : ''}>${UI.esc(g.grifero_nombre)} (${UI.esc(g.surtidor_codigo)})</option>`).join('')
+                      : '<option value="">Sin grifero asignado a este surtidor</option>'}
+                  </select>
+                </div>
+              ` : ''}
+
               <div class="form-group">
                 <label class="form-label" for="desp-medio">Medio de Pago</label>
                 <select id="desp-medio" class="form-control">
@@ -184,7 +237,7 @@ window.Modules.despacho = (function () {
                 </div>
               </div>
 
-              <button type="submit" id="btn-registrar-despacho" class="btn btn-accent btn-lg" style="width:100%; margin-top:0.6rem;">
+              <button type="submit" id="btn-registrar-despacho" class="btn btn-accent btn-lg" style="width:100%; margin-top:0.6rem;" ${!selectedManguera || (esSupervisorOAdmin && !griferosSurtidor.length) ? 'disabled' : ''}>
                 ${Icons.get('checkCircle', 20)} Registrar Despacho
               </button>
             </form>
@@ -268,10 +321,17 @@ window.Modules.despacho = (function () {
       container.querySelectorAll('[data-manguera-id]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const id = Number(btn.dataset.mangueraId);
-          selectedManguera = data.mangueras.find((m) => Number(m.id) === id) || selectedManguera;
+          selectedManguera = manguerasVisibles.find((m) => Number(m.id) === id) || selectedManguera;
           renderView();
         });
       });
+
+      const griferoSelect = document.getElementById('desp-grifero');
+      if (griferoSelect) {
+        griferoSelect.addEventListener('change', () => {
+          selectedGriferoId = griferoSelect.value ? Number(griferoSelect.value) : null;
+        });
+      }
 
       document.getElementById('modo-monto').addEventListener('click', () => {
         modo = 'MONTO';
@@ -388,6 +448,15 @@ window.Modules.despacho = (function () {
           UI.toast('Seleccione una manguera.', 'warning');
           return;
         }
+        let griferoIdPayload = null;
+        if (esSupervisorOAdmin) {
+          const griferoEl = document.getElementById('desp-grifero');
+          griferoIdPayload = griferoEl ? Number(griferoEl.value || 0) : 0;
+          if (!griferoIdPayload) {
+            UI.toast('Seleccione un grifero asignado al surtidor.', 'warning');
+            return;
+          }
+        }
         const medio = medioSelect.value;
         const tipoComp = document.getElementById('desp-tipo-comp').value;
         const placa = placaInput.value.trim();
@@ -408,6 +477,7 @@ window.Modules.despacho = (function () {
           try {
             const payload = {
               manguera_id: selectedManguera.id,
+              ...(esSupervisorOAdmin ? { grifero_id: griferoIdPayload } : {}),
               modo,
               monto: modo === 'MONTO' ? Number(valorInput.value) : null,
               galones: modo === 'GALONES' ? Number(valorInput.value) : null,
@@ -427,7 +497,8 @@ window.Modules.despacho = (function () {
 
             const fresh = await Api.get('api/despachos/inicial');
             data = fresh.data;
-            selectedManguera = data.mangueras.find((m) => Number(m.id) === Number(selectedManguera.id)) || data.mangueras[0];
+            const visibles = getManguerasVisibles();
+            selectedManguera = visibles.find((m) => selectedManguera && Number(m.id) === Number(selectedManguera.id)) || visibles[0] || null;
             renderView();
           } catch (err) {
             UI.toast(err.message, 'error');

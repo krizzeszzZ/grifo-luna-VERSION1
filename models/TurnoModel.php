@@ -38,6 +38,21 @@ class TurnoModel extends BaseModel
         return $stmt->fetchAll();
     }
 
+    public function listarAsignaciones(int $turnoId): array
+    {
+        $stmtTg = $this->db->prepare(
+            'SELECT tg.id, tg.grifero_id, u.nombre_completo AS grifero_nombre, u.username,
+                    tg.surtidor_id, s.codigo AS surtidor_codigo, s.nombre AS surtidor_nombre
+             FROM turno_griferos tg
+             INNER JOIN usuarios u ON u.id = tg.grifero_id
+             INNER JOIN surtidores s ON s.id = tg.surtidor_id
+             WHERE tg.turno_id = :turno_id
+             ORDER BY u.nombre_completo, s.id'
+        );
+        $stmtTg->execute([':turno_id' => $turnoId]);
+        return $stmtTg->fetchAll();
+    }
+
     public function obtenerDetalle(int $turnoId): array
     {
         $stmt = $this->db->prepare(
@@ -53,17 +68,7 @@ class TurnoModel extends BaseModel
         }
 
         // Griferos y surtidores asignados
-        $stmtTg = $this->db->prepare(
-            'SELECT tg.id, tg.grifero_id, u.nombre_completo AS grifero_nombre, u.username,
-                    tg.surtidor_id, s.codigo AS surtidor_codigo, s.nombre AS surtidor_nombre
-             FROM turno_griferos tg
-             INNER JOIN usuarios u ON u.id = tg.grifero_id
-             INNER JOIN surtidores s ON s.id = tg.surtidor_id
-             WHERE tg.turno_id = :turno_id
-             ORDER BY u.nombre_completo, s.id'
-        );
-        $stmtTg->execute([':turno_id' => $turnoId]);
-        $asignaciones = $stmtTg->fetchAll();
+        $asignaciones = $this->listarAsignaciones($turnoId);
 
         // Lecturas por manguera con cálculo en vivo de despachos registrados
         $stmtLec = $this->db->prepare(
