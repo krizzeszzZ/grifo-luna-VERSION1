@@ -208,6 +208,7 @@ class DashboardModel extends BaseModel
 
         $combustiblesLista = (new CombustibleModel())->listarActivos();
         $turnosLista = (new TurnoModel())->listar(15);
+        $productosBajoStock = (new TiendaModel())->listarBajoStockMinimo();
 
         return [
             'filtros' => [
@@ -228,7 +229,9 @@ class DashboardModel extends BaseModel
                 'tanques_en_alerta'     => count(array_filter($tanques, static fn ($t) => $t['en_alerta'])),
                 'anulaciones_cantidad'  => (int) ($totAnulaciones['cantidad'] ?? 0),
                 'anulaciones_monto'     => round((float) ($totAnulaciones['monto'] ?? 0), 2),
+                'tienda_bajo_stock'     => count($productosBajoStock),
             ],
+            'productos_bajo_stock' => $productosBajoStock,
             'por_combustible'  => $porCombustible,
             'por_dia'          => $porDia,
             'por_turno'        => $porTurno,

@@ -199,6 +199,14 @@ window.Modules.dashboard = (function () {
             <span class="kpi-value mono">${Number(k.anulaciones_cantidad || 0)} · ${UI.moneda(k.anulaciones_monto || 0)}</span>
             <span class="kpi-sub">Notas de crédito emitidas</span>
           </div>
+          <div class="kpi-card ${Number(k.tienda_bajo_stock || 0) > 0 ? 'warning' : 'success'}">
+            <div class="kpi-head">
+              <span class="kpi-label">Tienda Bajo Stock Mín.</span>
+              <span class="kpi-icon-circle">${Icons.get('inbox', 19)}</span>
+            </div>
+            <span class="kpi-value mono">${Number(k.tienda_bajo_stock || 0)}</span>
+            <span class="kpi-sub">${(data.productos_bajo_stock || []).length ? data.productos_bajo_stock.map((p) => UI.esc(p.codigo)).join(', ') : 'Stock de minimarket OK'}</span>
+          </div>
         </section>
 
         <section class="grid-2">

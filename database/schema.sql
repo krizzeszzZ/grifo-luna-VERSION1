@@ -12,6 +12,9 @@ SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS auditoria;
 DROP TABLE IF EXISTS arqueos_caja;
 DROP TABLE IF EXISTS varillajes_turno;
+DROP TABLE IF EXISTS movimientos_tienda;
+DROP TABLE IF EXISTS detalle_compras_tienda;
+DROP TABLE IF EXISTS compras_tienda;
 DROP TABLE IF EXISTS detalle_ventas_tienda;
 DROP TABLE IF EXISTS ventas_tienda;
 DROP TABLE IF EXISTS productos_tienda;
@@ -555,6 +558,59 @@ CREATE TABLE detalle_ventas_tienda (
     CONSTRAINT fk_dvt_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE compras_tienda (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    proveedor_ruc CHAR(11) NOT NULL,
+    proveedor_nombre VARCHAR(160) NOT NULL,
+    comprobante_proveedor VARCHAR(30) NOT NULL,
+    fecha_compra DATE NOT NULL,
+    total DECIMAL(12,2) NOT NULL,
+    observaciones VARCHAR(255) NULL,
+    usuario_id INT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_ct_fecha (fecha_compra),
+    CONSTRAINT chk_ct_total CHECK (total > 0),
+    CONSTRAINT fk_ct_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE detalle_compras_tienda (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    compra_id INT UNSIGNED NOT NULL,
+    producto_id INT UNSIGNED NOT NULL,
+    cantidad INT UNSIGNED NOT NULL,
+    costo_unitario DECIMAL(10,2) NOT NULL,
+    subtotal DECIMAL(12,2) NOT NULL,
+    usuario_id INT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_dct_cantidad CHECK (cantidad > 0),
+    CONSTRAINT chk_dct_costo CHECK (costo_unitario > 0),
+    CONSTRAINT fk_dct_compra FOREIGN KEY (compra_id) REFERENCES compras_tienda(id),
+    CONSTRAINT fk_dct_prod FOREIGN KEY (producto_id) REFERENCES productos_tienda(id),
+    CONSTRAINT fk_dct_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE movimientos_tienda (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    producto_id INT UNSIGNED NOT NULL,
+    tipo ENUM('STOCK_INICIAL','COMPRA','VENTA','AJUSTE','DEVOLUCION_NC') NOT NULL,
+    cantidad INT NOT NULL,
+    stock_anterior INT NOT NULL,
+    stock_resultante INT NOT NULL,
+    costo_unitario DECIMAL(10,2) NULL,
+    referencia_tabla VARCHAR(40) NULL,
+    referencia_id INT UNSIGNED NULL,
+    motivo VARCHAR(255) NULL,
+    usuario_id INT UNSIGNED NOT NULL,
+    fecha_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_mov_tienda_prod_fecha (producto_id, fecha_hora),
+    CONSTRAINT fk_mt_prod FOREIGN KEY (producto_id) REFERENCES productos_tienda(id),
+    CONSTRAINT fk_mt_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ----------------------------------------------------------------------------
 -- 9. Arqueos de Caja y Auditoría
 -- ----------------------------------------------------------------------------
@@ -810,5 +866,19 @@ INSERT INTO movimientos_tanque (tanque_id, tipo, galones, stock_anterior, stock_
 (3, 'STOCK_INICIAL',  565.000,    0.000,  565.000, 'tanques',     3, 'Saldo inicial de apertura del sistema', 1, CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 06:00:00')),
 (3, 'DESPACHO',       -15.000,  565.000,  550.000, 'despachos',   5, 'Despacho M4-G95 Turno 1', 3, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 13:05:00')),
 (3, 'DESPACHO',       -10.000,  550.000,  540.000, 'despachos',   9, 'Despacho M4-G95 Turno 2', 4, CONCAT(CURDATE(), ' 10:05:00'));
+
+-- Kardex semilla de Minimarket / Tienda coherente con productos_tienda.stock_actual
+INSERT INTO movimientos_tienda (producto_id, tipo, cantidad, stock_anterior, stock_resultante, costo_unitario, referencia_tabla, referencia_id, motivo, usuario_id, fecha_hora) VALUES
+-- TND-001: 27 - 3 = 24
+(1, 'STOCK_INICIAL', 27,  0, 27, NULL, 'productos_tienda', 1, 'Saldo inicial de apertura del sistema', 1, CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 06:00:00')),
+(1, 'VENTA',         -3, 27, 24, NULL, 'ventas_tienda',    1, 'Venta tienda BOLETA B001-00000002', 5, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 11:45:00')),
+-- TND-002: 14 - 2 = 12
+(2, 'STOCK_INICIAL', 14,  0, 14, NULL, 'productos_tienda', 2, 'Saldo inicial de apertura del sistema', 1, CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 06:00:00')),
+(2, 'VENTA',         -2, 14, 12, NULL, 'ventas_tienda',    2, 'Venta tienda BOLETA B001-00000004', 5, CONCAT(CURDATE(), ' 09:15:00')),
+-- Resto de productos sin ventas semilla
+(3, 'STOCK_INICIAL', 60,  0, 60, NULL, 'productos_tienda', 3, 'Saldo inicial de apertura del sistema', 1, CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 06:00:00')),
+(4, 'STOCK_INICIAL', 30,  0, 30, NULL, 'productos_tienda', 4, 'Saldo inicial de apertura del sistema', 1, CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 06:00:00')),
+(5, 'STOCK_INICIAL', 18,  0, 18, NULL, 'productos_tienda', 5, 'Saldo inicial de apertura del sistema', 1, CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 06:00:00')),
+(6, 'STOCK_INICIAL', 40,  0, 40, NULL, 'productos_tienda', 6, 'Saldo inicial de apertura del sistema', 1, CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 06:00:00'));
 
 SET FOREIGN_KEY_CHECKS = 1;

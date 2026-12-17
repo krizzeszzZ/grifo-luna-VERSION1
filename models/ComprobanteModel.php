@@ -338,6 +338,7 @@ class ComprobanteModel extends BaseModel
                 ':usuario_id' => $usuarioId,
             ]);
 
+            $ncId = (int) $this->db->lastInsertId();
             $this->db->prepare("UPDATE comprobantes SET estado = 'ANULADO', usuario_id = :u WHERE id = :id")
                 ->execute([':u' => $usuarioId, ':id' => $comprobanteId]);
 
@@ -346,6 +347,33 @@ class ComprobanteModel extends BaseModel
                 $this->db->prepare(
                     "UPDATE vales SET estado = 'PENDIENTE', comprobante_id = NULL, usuario_id = :u WHERE comprobante_id = :comp_id"
                 )->execute([':u' => $usuarioId, ':comp_id' => $comprobanteId]);
+            } elseif ($comp['origen'] === 'TIENDA') {
+                // Devolver stock de minimarket mediante movimientos DEVOLUCION_NC en el kardex
+                $stmtVt = $this->db->prepare('SELECT id FROM ventas_tienda WHERE comprobante_id = :comp_id LIMIT 1');
+                $stmtVt->execute([':comp_id' => $comprobanteId]);
+                $ventaId = $stmtVt->fetchColumn();
+                if ($ventaId) {
+                    $stmtDet = $this->db->prepare(
+                        'SELECT producto_id, cantidad FROM detalle_ventas_tienda WHERE venta_tienda_id = :vt_id'
+                    );
+                    $stmtDet->execute([':vt_id' => (int) $ventaId]);
+                    $detalles = $stmtDet->fetchAll();
+                    $tiendaModel = new TiendaModel();
+                    $numCompStr = Format::numeroComprobante($comp['serie'], (int) $comp['numero']);
+                    $numNcStr = Format::numeroComprobante($serieNc['serie'], $nuevoNum);
+                    foreach ($detalles as $det) {
+                        $tiendaModel->aplicarMovimiento(
+                            (int) $det['producto_id'],
+                            (int) $det['cantidad'],
+                            'DEVOLUCION_NC',
+                            null,
+                            'notas_credito',
+                            $ncId,
+                            "Devolución por NC {$numNcStr} de {$numCompStr}",
+                            $usuarioId
+                        );
+                    }
+                }
             }
 
             (new AuditoriaModel())->registrar($usuarioId, 'ANULAR_COMPROBANTE_NC', 'comprobantes', $comprobanteId, [

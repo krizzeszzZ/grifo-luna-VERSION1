@@ -118,6 +118,9 @@ $routes = [
     'api/tienda/productos/guardar'     => [TiendaController::class, 'guardarProducto'],
     'api/tienda/ventas'                => [TiendaController::class, 'listarVentas'],
     'api/tienda/vender'                => [TiendaController::class, 'vender'],
+    'api/tienda/compras'               => [TiendaController::class, 'compras'],
+    'api/tienda/ajuste'                => [TiendaController::class, 'ajuste'],
+    'api/tienda/kardex'                => [TiendaController::class, 'kardex'],
 
     // Comprobantes y Notas de Crédito
     'api/comprobantes'                 => [ComprobanteController::class, 'listar'],

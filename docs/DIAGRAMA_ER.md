@@ -43,6 +43,9 @@ erDiagram
     VALES ||--o| DESPACHOS : respalda
 
     TIPOS_AFECTACION_IGV ||--o{ PRODUCTOS_TIENDA : grava
+    PRODUCTOS_TIENDA ||--o{ MOVIMIENTOS_TIENDA : kardex
+    COMPRAS_TIENDA ||--|{ DETALLE_COMPRAS_TIENDA : detalla
+    PRODUCTOS_TIENDA ||--o{ DETALLE_COMPRAS_TIENDA : ingresa
     TURNOS ||--o{ VENTAS_TIENDA : registra
     VENTAS_TIENDA ||--|{ DETALLE_VENTAS_TIENDA : detalla
     PRODUCTOS_TIENDA ||--o{ DETALLE_VENTAS_TIENDA : vende
@@ -74,3 +77,8 @@ Esa diferencia de **8 galones** indica que salieron físicamente 500 galones de 
 Cuando se anula una boleta o factura emitida por un despacho de combustible (`ComprobanteModel::anularConNotaCredito`), **los galones del despacho NO retornan al tanque** (`tanques.stock_actual` ni `movimientos_tanque`):
 - **Razón física y OSINERGMIN:** La nota de crédito corrige el aspecto tributario/financiero (emisión de comprobante erróneo, cambio de datos del cliente, etc.), pero el combustible ya salió físicamente por la manguera y quedó registrado en el contómetro del surtidor.
 - **Consistencia contable y operativa:** El monto del comprobante `ANULADO` deja de sumarse en los indicadores de ventas del Dashboard y en el arqueo en soles de los turnos aún abiertos (mientras que los arqueos ya cerrados se conservan inmutables), y el inventario físico en tanques y contómetros permanece cuadrado con la salida real del combustible.
+
+### Decisión de Diseño (Reto 5): ¿Por qué se mantiene `stock_actual` si existe el kardex (`movimientos_tanque` / `movimientos_tienda`)?
+1. **`stock_actual` actúa como caché de saldo en tiempo real:** Consultar y bloquear con `SELECT ... FOR UPDATE` un solo registro en `tanques` o `productos_tienda` durante cada despacho o venta garantiza respuesta O(1) y evita recalcular `SUM(...)` sobre miles de movimientos en cada transacción concurrente.
+2. **El kardex es la fuente de verdad auditable:** Ninguna operación de venta, compra, recepción, cierre o ajuste puede modificar `stock_actual` directamente; todo cambio pasa exclusivamente por `TanqueModel::aplicarMovimiento()` o `TiendaModel::aplicarMovimiento()` dentro de la misma transacción ACID, actualizando el saldo cacheado e insertando el movimiento inmutable de forma atómica.
+3. **Verificación permanente (`verificarConsistencia`):** Tanto `TanqueModel::verificarConsistencia()` como `TiendaModel::verificarConsistencia()` comparan en todo momento `SUM(movimientos)` contra `stock_actual` para demostrar matemáticamente la integridad del inventario ante cualquier auditoría de OSINERGMIN o gerencia.
