@@ -38,8 +38,9 @@ class ValeModel extends BaseModel
 
     /**
      * Emite una sola factura por todos los vales pendientes de un cliente en la quincena.
+     * No libera saldo_actual; la deuda permanece vigente hasta registrar los pagos de la factura.
      */
-    public function facturarQuincena(int $clienteCreditoId, ?string $periodoQuincena, bool $liberarSaldo, int $usuarioId): array
+    public function facturarQuincena(int $clienteCreditoId, ?string $periodoQuincena, int $usuarioId): array
     {
         $this->beginTransaction();
         try {
@@ -94,6 +95,9 @@ class ValeModel extends BaseModel
                 (bool) $afectacion['es_gravado']
             );
 
+            $diasCredito = max(1, (int) $cc['dias_credito']);
+            $fechaVencimiento = date('Y-m-d', strtotime("+{$diasCredito} days"));
+
             $comp = (new ComprobanteModel())->generarEnTransaccion(
                 'FACTURA',
                 (int) $cc['cliente_id'],
@@ -101,7 +105,9 @@ class ValeModel extends BaseModel
                 $afectacion,
                 $desglose,
                 'VALES_QUINCENA',
-                $usuarioId
+                $usuarioId,
+                $fechaVencimiento,
+                'PENDIENTE'
             );
 
             $placeholders = implode(',', array_fill(0, count($valeIds), '?'));
@@ -110,26 +116,22 @@ class ValeModel extends BaseModel
             );
             $stmtUpdVales->execute(array_merge([$comp['id'], $usuarioId], $valeIds));
 
-            if ($liberarSaldo) {
-                $nuevoSaldo = max(0.0, round((float) $cc['saldo_actual'] - $montoTotal, 2));
-                $this->db->prepare('UPDATE clientes_credito SET saldo_actual = :saldo, usuario_id = :u WHERE id = :id')
-                    ->execute([':saldo' => $nuevoSaldo, ':u' => $usuarioId, ':id' => $clienteCreditoId]);
-            }
-
             (new AuditoriaModel())->registrar($usuarioId, 'FACTURAR_VALES_QUINCENA', 'comprobantes', $comp['id'], [
                 'cliente_credito_id' => $clienteCreditoId,
                 'cantidad_vales'     => count($valeIds),
                 'galones_total'      => $galonesTotal,
                 'monto_total'        => $montoTotal,
+                'fecha_vencimiento'  => $fechaVencimiento,
                 'comprobante'        => $comp['numero_completo'],
             ]);
 
             $this->commit();
             return [
-                'comprobante'    => $comp,
-                'cantidad_vales' => count($valeIds),
-                'galones_total'  => $galonesTotal,
-                'monto_total'    => $montoTotal,
+                'comprobante'       => $comp,
+                'cantidad_vales'    => count($valeIds),
+                'galones_total'     => $galonesTotal,
+                'monto_total'       => $montoTotal,
+                'fecha_vencimiento' => $fechaVencimiento,
             ];
         } catch (Throwable $e) {
             $this->rollBack();

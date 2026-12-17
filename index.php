@@ -111,6 +111,7 @@ $routes = [
     'api/creditos/validar-placa'       => [CreditoController::class, 'validarPlaca'],
     'api/creditos/vales'               => [CreditoController::class, 'listarVales'],
     'api/creditos/facturar-quincena'   => [CreditoController::class, 'facturarQuincena'],
+    'api/creditos/pagar'               => [CreditoController::class, 'pagar'],
 
     // Tienda / Minimarket
     'api/tienda/productos'             => [TiendaController::class, 'listarProductos'],

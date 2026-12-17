@@ -33,45 +33,127 @@ window.Modules.creditos = (function () {
             <table class="table">
               <thead>
                 <tr>
-                  <th>RUC / Empresa</th><th class="text-right">Límite</th><th class="text-right">Saldo Usado</th>
+                  <th>RUC / Empresa</th><th class="text-right">Límite</th><th class="text-right">Deuda</th>
                   <th class="text-right">Disponible</th><th>Vales Pendientes</th><th>Placas Autorizadas</th><th>Acciones</th>
                 </tr>
               </thead>
               <tbody>
-                ${data.creditos.map((cc) => `
+                ${data.creditos.map((cc) => {
+                  const tieneMora = Number(cc.facturas_vencidas || 0) > 0;
+                  return `
+                    <tr>
+                      <td>
+                        <strong>${UI.esc(cc.razon_social_nombre)}</strong>
+                        ${tieneMora ? `<span class="badge badge-danger" style="margin-left:0.35rem;">${cc.facturas_vencidas} vencida(s)</span>` : ''}
+                        <br><small class="mono text-muted">RUC ${UI.esc(cc.ruc)} · ${cc.dias_credito} días crédito</small>
+                      </td>
+                      <td class="text-right mono">${UI.moneda(cc.limite_credito)}</td>
+                      <td class="text-right mono"><strong>${UI.moneda(cc.saldo_actual)}</strong></td>
+                      <td class="text-right mono"><strong>${UI.moneda(cc.saldo_disponible)}</strong></td>
+                      <td>
+                        <span class="badge ${cc.vales_pendientes > 0 ? 'badge-warning' : 'badge-neutral'}">
+                          ${cc.vales_pendientes} (${UI.moneda(cc.monto_pendiente)})
+                        </span>
+                      </td>
+                      <td>
+                        <div style="display:flex; flex-wrap:wrap; gap:0.3rem;">
+                          ${cc.placas.map((p) => `
+                            <span class="badge ${p.activo ? 'badge-info' : 'badge-neutral'} mono" title="${UI.esc(p.vehiculo_descripcion || '')}">
+                              ${UI.esc(p.placa)}
+                              ${esAdmin ? `<button type="button" data-toggle-placa="${p.id}" data-estado="${p.activo ? 0 : 1}" style="border:none;background:none;cursor:pointer;margin-left:4px;font-weight:800;" title="Activar/Desactivar">${p.activo ? '×' : '+'}</button>` : ''}
+                            </span>
+                          `).join('')}
+                          ${esAdmin ? `<button type="button" class="btn btn-outline btn-sm" data-add-placa="${cc.id}">+ Placa</button>` : ''}
+                        </div>
+                      </td>
+                      <td>
+                        ${puedeFacturar && Number(cc.vales_pendientes) > 0 ? `
+                          <button type="button" class="btn btn-accent btn-sm" data-facturar-cc="${cc.id}" data-nombre="${UI.esc(cc.razon_social_nombre)}" data-monto="${cc.monto_pendiente}">
+                            Facturar Quincena
+                          </button>
+                        ` : (Number(cc.facturas_pendientes || 0) > 0 ? '<span class="badge badge-info">Facturas por cobrar</span>' : '<span class="text-muted">Al día</span>')}
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Facturas Quincenales Pendientes de Pago</h3>
+          </div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Factura</th><th>Empresa</th><th>Emisión</th><th>Vencimiento</th>
+                  <th class="text-right">Total</th><th class="text-right">Pagado</th>
+                  <th class="text-right">Pendiente</th><th>Estado</th><th>Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(data.facturas_pendientes || []).length ? data.facturas_pendientes.map((f) => {
+                  const vencida = Number(f.vencida) === 1;
+                  const numComp = `${UI.esc(f.serie)}-${String(f.numero).padStart(8, '0')}`;
+                  return `
+                    <tr style="${vencida ? 'background:var(--color-danger-bg);' : ''}">
+                      <td class="mono"><strong>${numComp}</strong></td>
+                      <td>${UI.esc(f.razon_social_nombre)}<br><small class="mono text-muted">RUC ${UI.esc(f.ruc)}</small></td>
+                      <td class="mono">${UI.esc((f.fecha_emision || '').slice(0, 10))}</td>
+                      <td class="mono" style="${vencida ? 'color:var(--color-danger-text); font-weight:800;' : ''}">
+                        ${UI.esc(f.fecha_vencimiento || '-')}
+                        ${vencida ? '<br><span class="badge badge-danger">VENCIDA</span>' : ''}
+                      </td>
+                      <td class="text-right mono">${UI.moneda(f.total)}</td>
+                      <td class="text-right mono">${UI.moneda(f.monto_pagado)}</td>
+                      <td class="text-right mono"><strong>${UI.moneda(f.saldo_pendiente)}</strong></td>
+                      <td><span class="badge ${f.estado_pago === 'PARCIAL' ? 'badge-info' : 'badge-warning'}">${UI.esc(f.estado_pago)}</span></td>
+                      <td>
+                        ${puedeFacturar ? `
+                          <button type="button" class="btn btn-primary btn-sm"
+                                  data-pagar-comp="${f.id}"
+                                  data-comp-num="${numComp}"
+                                  data-empresa="${UI.esc(f.razon_social_nombre)}"
+                                  data-pendiente="${f.saldo_pendiente}">
+                            Registrar pago
+                          </button>
+                        ` : '-'}
+                      </td>
+                    </tr>
+                  `;
+                }).join('') : '<tr><td colspan="9" class="text-center text-muted">No hay facturas quincenales pendientes de cobro.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Historial de Pagos de Crédito</h3>
+          </div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Fecha / Hora</th><th>Empresa</th><th>Factura</th><th>Medio Pago</th>
+                  <th>N° Operación</th><th class="text-right">Monto</th><th>Registrado Por</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(data.pagos || []).length ? data.pagos.map((pg) => `
                   <tr>
-                    <td>
-                      <strong>${UI.esc(cc.razon_social_nombre)}</strong><br>
-                      <small class="mono text-muted">RUC ${UI.esc(cc.ruc)}</small>
-                    </td>
-                    <td class="text-right mono">${UI.moneda(cc.limite_credito)}</td>
-                    <td class="text-right mono">${UI.moneda(cc.saldo_actual)}</td>
-                    <td class="text-right mono"><strong>${UI.moneda(cc.saldo_disponible)}</strong></td>
-                    <td>
-                      <span class="badge ${cc.vales_pendientes > 0 ? 'badge-warning' : 'badge-neutral'}">
-                        ${cc.vales_pendientes} (${UI.moneda(cc.monto_pendiente)})
-                      </span>
-                    </td>
-                    <td>
-                      <div style="display:flex; flex-wrap:wrap; gap:0.3rem;">
-                        ${cc.placas.map((p) => `
-                          <span class="badge ${p.activo ? 'badge-info' : 'badge-neutral'} mono" title="${UI.esc(p.vehiculo_descripcion || '')}">
-                            ${UI.esc(p.placa)}
-                            ${esAdmin ? `<button type="button" data-toggle-placa="${p.id}" data-estado="${p.activo ? 0 : 1}" style="border:none;background:none;cursor:pointer;margin-left:4px;font-weight:800;" title="Activar/Desactivar">${p.activo ? '×' : '+'}</button>` : ''}
-                          </span>
-                        `).join('')}
-                        ${esAdmin ? `<button type="button" class="btn btn-outline btn-sm" data-add-placa="${cc.id}">+ Placa</button>` : ''}
-                      </div>
-                    </td>
-                    <td>
-                      ${puedeFacturar && Number(cc.vales_pendientes) > 0 ? `
-                        <button type="button" class="btn btn-accent btn-sm" data-facturar-cc="${cc.id}" data-nombre="${UI.esc(cc.razon_social_nombre)}" data-monto="${cc.monto_pendiente}">
-                          Facturar Quincena
-                        </button>
-                      ` : '<span class="text-muted">Al día</span>'}
-                    </td>
+                    <td class="mono">${UI.esc(pg.fecha_pago)}</td>
+                    <td>${UI.esc(pg.razon_social_nombre)}</td>
+                    <td class="mono">${UI.esc(pg.serie)}-${String(pg.numero).padStart(8, '0')}</td>
+                    <td><span class="badge badge-neutral">${UI.esc(pg.medio_pago)}</span></td>
+                    <td class="mono">${UI.esc(pg.numero_operacion || '-')}</td>
+                    <td class="text-right mono"><strong>${UI.moneda(pg.monto)}</strong></td>
+                    <td>${UI.esc(pg.usuario_nombre)}</td>
                   </tr>
-                `).join('')}
+                `).join('') : '<tr><td colspan="7" class="text-center text-muted">Sin pagos registrados.</td></tr>'}
               </tbody>
             </table>
           </div>
@@ -223,7 +305,7 @@ window.Modules.creditos = (function () {
           const monto = btn.dataset.monto;
           const ok = await UI.confirmModal(
             'Emitir Factura Quincenal Agrupada',
-            `<p>Se agruparán todos los vales pendientes de <strong>${UI.esc(nombre)}</strong> por un total de <strong>${UI.moneda(monto)}</strong> en una sola Factura Electrónica (F001) y se liberará el saldo de su línea de crédito.</p>`,
+            `<p>Se agruparán todos los vales pendientes de <strong>${UI.esc(nombre)}</strong> por un total de <strong>${UI.moneda(monto)}</strong> en una sola Factura Electrónica (F001). La deuda continuará vigente hasta registrar el pago de la factura.</p>`,
             'Emitir Factura Única'
           );
           if (!ok) return;
@@ -231,14 +313,73 @@ window.Modules.creditos = (function () {
           await Api.withLock(btn, async () => {
             try {
               const res = await Api.post('api/creditos/facturar-quincena', {
-                cliente_credito_id: ccId,
-                liberar_saldo: true
+                cliente_credito_id: ccId
               });
-              UI.toast(`Factura ${res.data.comprobante.numero_completo} emitida por ${UI.moneda(res.data.monto_total)}.`);
+              UI.toast(`Factura ${res.data.comprobante.numero_completo} emitida por ${UI.moneda(res.data.monto_total)} (vence ${res.data.fecha_vencimiento}).`);
               load();
             } catch (err) {
               UI.toast(err.message, 'error');
             }
+          });
+        });
+      });
+
+      container.querySelectorAll('[data-pagar-comp]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const compId = Number(btn.dataset.pagarComp);
+          const compNum = btn.dataset.compNum;
+          const empresa = btn.dataset.empresa;
+          const pendiente = Number(btn.dataset.pendiente);
+
+          const modal = UI.showModal(`Registrar Pago — ${UI.esc(compNum)}`, `
+            <form id="form-pago-credito">
+              <p style="margin-top:0;">
+                <strong>${UI.esc(empresa)}</strong><br>
+                Saldo pendiente de la factura: <strong class="mono">${UI.moneda(pendiente)}</strong>
+              </p>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label" for="pg-monto">Monto a Pagar (S/)</label>
+                  <input id="pg-monto" type="number" step="0.01" min="0.01" max="${pendiente.toFixed(2)}" class="form-control mono" value="${pendiente.toFixed(2)}" required>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="pg-medio">Medio de Pago</label>
+                  <select id="pg-medio" class="form-control">
+                    <option value="EFECTIVO">Efectivo</option>
+                    <option value="TRANSFERENCIA">Transferencia</option>
+                    <option value="DEPOSITO">Depósito</option>
+                    <option value="YAPE_PLIN">Yape / Plin</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="pg-op">Número de Operación (opcional en efectivo)</label>
+                <input id="pg-op" type="text" class="form-control mono" maxlength="40" placeholder="Ej. OP-004512">
+              </div>
+              <div class="modal-footer">
+                <button type="submit" class="btn btn-primary">Confirmar Pago</button>
+              </div>
+            </form>
+          `);
+
+          modal.querySelector('#form-pago-credito').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const submit = modal.querySelector('button[type="submit"]');
+            await Api.withLock(submit, async () => {
+              try {
+                const res = await Api.post('api/creditos/pagar', {
+                  comprobante_id: compId,
+                  monto: Number(modal.querySelector('#pg-monto').value),
+                  medio_pago: modal.querySelector('#pg-medio').value,
+                  numero_operacion: modal.querySelector('#pg-op').value.trim()
+                });
+                UI.toast(`Pago registrado. Estado factura: ${res.data.estado_pago} (pendiente: ${UI.moneda(res.data.saldo_pendiente)}).`);
+                modal.remove();
+                load();
+              } catch (err) {
+                UI.toast(err.message, 'error');
+              }
+            });
           });
         });
       });

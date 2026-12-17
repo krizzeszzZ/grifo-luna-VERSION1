@@ -309,22 +309,28 @@ window.Modules.dashboard = (function () {
             </div>
             <div style="display:flex; flex-direction:column; gap:0.85rem;">
               ${data.creditos.length ? data.creditos.map((cc) => {
+                const tieneMora = Number(cc.facturas_vencidas || 0) > 0;
                 const pct = Number(cc.limite_credito) > 0
                   ? Math.min(100, Math.round((Number(cc.saldo_actual) / Number(cc.limite_credito)) * 100))
                   : 0;
-                const grad = pct >= 85
+                const grad = (tieneMora || pct >= 85)
                   ? 'linear-gradient(90deg, #dc2626, #ef4444)'
                   : (pct >= 60 ? 'linear-gradient(90deg, #d97706, #f59e0b)' : 'linear-gradient(90deg, #1d4ed8, #3b82f6)');
                 return `
                   <div>
-                    <div style="display:flex; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
-                      <strong>${UI.esc(cc.razon_social_nombre)}</strong>
+                    <div style="display:flex; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+                      <div>
+                        <strong>${UI.esc(cc.razon_social_nombre)}</strong>
+                        ${tieneMora ? `<span class="badge badge-danger" style="margin-left:0.35rem;">${cc.facturas_vencidas} factura(s) vencida(s)</span>` : ''}
+                      </div>
                       <span class="mono">${UI.moneda(cc.saldo_actual)} / ${UI.moneda(cc.limite_credito)} (${pct}%)</span>
                     </div>
                     <div class="tank-bar" style="margin:0.32rem 0;">
                       <div class="tank-bar-fill" style="width:${pct}%; background:${grad};"></div>
                     </div>
-                    <small class="text-muted">RUC ${UI.esc(cc.ruc)} · Disponible: ${UI.moneda(cc.saldo_disponible)} · Vales pend.: ${cc.vales_pendientes}</small>
+                    <small class="${tieneMora ? 'text-danger' : 'text-muted'}" style="${tieneMora ? 'color:var(--color-danger); font-weight:600;' : ''}">
+                      RUC ${UI.esc(cc.ruc)} · Disponible: ${UI.moneda(cc.saldo_disponible)} · Vales pend.: ${cc.vales_pendientes} · Facturas pend.: ${cc.facturas_pendientes || 0}
+                    </small>
                   </div>
                 `;
               }).join('') : UI.emptyState('Sin clientes de crédito', 'Habilita líneas de crédito desde el módulo Crédito y Vales.', 'credit')}

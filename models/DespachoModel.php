@@ -135,12 +135,26 @@ class DespachoModel extends BaseModel
                     throw new DomainException("La placa {$placaNorm} no está autorizada para crédito corporativo.");
                 }
 
-                // Bloquear línea de crédito para validar límite sin condiciones de carrera
+                // Bloquear línea de crédito para validar límite y morosidad sin condiciones de carrera
                 $stmtCc = $this->db->prepare(
-                    'SELECT id, limite_credito, saldo_actual FROM clientes_credito WHERE id = :id FOR UPDATE'
+                    'SELECT id, cliente_id, limite_credito, saldo_actual FROM clientes_credito WHERE id = :id FOR UPDATE'
                 );
                 $stmtCc->execute([':id' => (int) $aut['cliente_credito_id']]);
                 $ccRow = $stmtCc->fetch();
+
+                $stmtVenc = $this->db->prepare(
+                    "SELECT COUNT(*)
+                     FROM comprobantes
+                     WHERE cliente_id = :cli_id
+                       AND estado = 'EMITIDO'
+                       AND estado_pago NOT IN ('PAGADO', 'NO_APLICA')
+                       AND fecha_vencimiento IS NOT NULL
+                       AND fecha_vencimiento < CURDATE()"
+                );
+                $stmtVenc->execute([':cli_id' => (int) $ccRow['cliente_id']]);
+                if ((int) $stmtVenc->fetchColumn() > 0) {
+                    throw new DomainException('Cliente con facturas vencidas: regularice su pago');
+                }
 
                 $nuevoSaldo = round((float) $ccRow['saldo_actual'] + $total, 2);
                 if ($nuevoSaldo > (float) $ccRow['limite_credito']) {

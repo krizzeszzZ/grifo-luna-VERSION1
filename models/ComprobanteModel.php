@@ -57,7 +57,9 @@ class ComprobanteModel extends BaseModel
         array $afectacion,
         array $desglose,
         string $origen,
-        int $usuarioId
+        int $usuarioId,
+        ?string $fechaVencimiento = null,
+        string $estadoPago = 'NO_APLICA'
     ): array {
         if (!in_array($tipoComprobante, ['BOLETA', 'FACTURA'], true)) {
             throw new InvalidArgumentException('Tipo de comprobante inválido.');
@@ -129,27 +131,29 @@ class ComprobanteModel extends BaseModel
             'INSERT INTO comprobantes
              (serie_id, tipo_comprobante, serie, numero, cliente_id, placa_vehiculo,
               tipo_afectacion_id, tasa_igv, op_gravadas, op_exoneradas, igv, total,
-              origen, estado, fecha_emision, usuario_id)
+              origen, estado, fecha_emision, fecha_vencimiento, estado_pago, usuario_id)
              VALUES
              (:serie_id, :tipo, :serie, :numero, :cliente_id, :placa,
               :afect_id, :tasa, :op_grav, :op_exo, :igv, :total,
-              :origen, "EMITIDO", NOW(), :usuario_id)'
+              :origen, "EMITIDO", NOW(), :fecha_venc, :estado_pago, :usuario_id)'
         );
         $stmtIns->execute([
-            ':serie_id'   => (int) $serieRow['id'],
-            ':tipo'       => $tipoComprobante,
-            ':serie'      => $serieRow['serie'],
-            ':numero'     => $nuevoNumero,
-            ':cliente_id' => $clienteId,
-            ':placa'      => $placaNorm,
-            ':afect_id'   => (int) $afectacion['id'],
-            ':tasa'       => (float) $afectacion['porcentaje_igv'],
-            ':op_grav'    => $desglose['op_gravadas'],
-            ':op_exo'     => $desglose['op_exoneradas'],
-            ':igv'        => $desglose['igv'],
-            ':total'      => $desglose['total'],
-            ':origen'     => $origen,
-            ':usuario_id' => $usuarioId,
+            ':serie_id'    => (int) $serieRow['id'],
+            ':tipo'        => $tipoComprobante,
+            ':serie'       => $serieRow['serie'],
+            ':numero'      => $nuevoNumero,
+            ':cliente_id'  => $clienteId,
+            ':placa'       => $placaNorm,
+            ':afect_id'    => (int) $afectacion['id'],
+            ':tasa'        => (float) $afectacion['porcentaje_igv'],
+            ':op_grav'     => $desglose['op_gravadas'],
+            ':op_exo'      => $desglose['op_exoneradas'],
+            ':igv'         => $desglose['igv'],
+            ':total'       => $desglose['total'],
+            ':origen'      => $origen,
+            ':fecha_venc'  => $fechaVencimiento,
+            ':estado_pago' => $estadoPago,
+            ':usuario_id'  => $usuarioId,
         ]);
 
         $compId = (int) $this->db->lastInsertId();
@@ -283,6 +287,13 @@ class ComprobanteModel extends BaseModel
             }
             if ($comp['estado'] === 'ANULADO') {
                 throw new DomainException('El comprobante ya fue anulado mediante nota de crédito.');
+            }
+            if ($comp['origen'] === 'VALES_QUINCENA') {
+                $stmtPagos = $this->db->prepare('SELECT COUNT(*) FROM pagos_credito WHERE comprobante_id = :comp_id');
+                $stmtPagos->execute([':comp_id' => $comprobanteId]);
+                if ((int) $stmtPagos->fetchColumn() > 0) {
+                    throw new DomainException('No se puede anular una factura quincenal que ya tiene pagos registrados.');
+                }
             }
 
             $stmtSerie = $this->db->prepare(

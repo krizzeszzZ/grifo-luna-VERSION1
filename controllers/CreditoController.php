@@ -11,10 +11,13 @@ class CreditoController extends BaseController
     {
         $this->execute('CreditoController::listar', function (): void {
             $this->requireRoles(['admin', 'supervisor', 'grifero']);
+            $creditoModel = new CreditoModel();
             Response::ok('Clientes de crédito cargados.', [
-                'creditos' => (new CreditoModel())->listarClientesCredito(),
-                'clientes' => (new ClienteModel())->listar(''),
-                'vales'    => (new ValeModel())->listar(null, null),
+                'creditos'            => $creditoModel->listarClientesCredito(),
+                'clientes'            => (new ClienteModel())->listar(''),
+                'vales'               => (new ValeModel())->listar(null, null),
+                'facturas_pendientes' => $creditoModel->listarFacturasPendientes(null),
+                'pagos'               => $creditoModel->listarPagos(null, 100),
             ]);
         });
     }
@@ -135,14 +138,35 @@ class CreditoController extends BaseController
             $input = $this->getJsonInput();
             $ccId = (int) ($input['cliente_credito_id'] ?? 0);
             $periodo = Validator::limpiarTexto($input['periodo_quincena'] ?? '', 20);
-            $liberarSaldo = isset($input['liberar_saldo']) ? (bool) $input['liberar_saldo'] : true;
 
             if ($ccId <= 0) {
                 throw new InvalidArgumentException('Seleccione el cliente de crédito a facturar.');
             }
 
-            $res = (new ValeModel())->facturarQuincena($ccId, $periodo !== '' ? $periodo : null, $liberarSaldo, (int) $user['id']);
+            $res = (new ValeModel())->facturarQuincena($ccId, $periodo !== '' ? $periodo : null, (int) $user['id']);
             Response::ok('Factura quincenal emitida agrupando los vales pendientes.', $res);
+        });
+    }
+
+    public function pagar(): never
+    {
+        $this->execute('CreditoController::pagar', function (): void {
+            $user = $this->requireRoles(['admin', 'supervisor']);
+            $this->requireMethod('POST');
+            $this->requireCsrf();
+
+            $input = $this->getJsonInput();
+            $comprobanteId = (int) ($input['comprobante_id'] ?? 0);
+            $monto = (float) ($input['monto'] ?? 0);
+            $medioPago = (string) ($input['medio_pago'] ?? 'EFECTIVO');
+            $numOp = isset($input['numero_operacion']) ? (string) $input['numero_operacion'] : null;
+
+            if ($comprobanteId <= 0 || $monto <= 0) {
+                throw new InvalidArgumentException('Seleccione la factura e ingrese un monto de pago mayor a cero.');
+            }
+
+            $res = (new CreditoModel())->registrarPago($comprobanteId, $monto, $medioPago, $numOp, (int) $user['id']);
+            Response::ok('Pago de crédito registrado correctamente.', $res);
         });
     }
 }

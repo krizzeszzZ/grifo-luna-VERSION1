@@ -17,6 +17,7 @@ DROP TABLE IF EXISTS ventas_tienda;
 DROP TABLE IF EXISTS productos_tienda;
 DROP TABLE IF EXISTS despachos;
 DROP TABLE IF EXISTS vales;
+DROP TABLE IF EXISTS pagos_credito;
 DROP TABLE IF EXISTS notas_credito;
 DROP TABLE IF EXISTS comprobantes;
 DROP TABLE IF EXISTS series_comprobante;
@@ -371,15 +372,37 @@ CREATE TABLE comprobantes (
     origen ENUM('DESPACHO','TIENDA','VALES_QUINCENA') NOT NULL,
     estado ENUM('EMITIDO','ANULADO') NOT NULL DEFAULT 'EMITIDO',
     fecha_emision DATETIME NOT NULL,
+    fecha_vencimiento DATE NULL,
+    estado_pago ENUM('NO_APLICA','PENDIENTE','PARCIAL','PAGADO') NOT NULL DEFAULT 'NO_APLICA',
     usuario_id INT UNSIGNED NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_comprobante_serie_num (serie, numero),
     INDEX idx_comprobante_fecha (fecha_emision),
+    INDEX idx_comp_pago_venc (cliente_id, estado_pago, fecha_vencimiento),
     CONSTRAINT fk_comp_serie FOREIGN KEY (serie_id) REFERENCES series_comprobante(id),
     CONSTRAINT fk_comp_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id),
     CONSTRAINT fk_comp_afectacion FOREIGN KEY (tipo_afectacion_id) REFERENCES tipos_afectacion_igv(id),
     CONSTRAINT fk_comp_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE pagos_credito (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    cliente_credito_id INT UNSIGNED NOT NULL,
+    comprobante_id INT UNSIGNED NOT NULL,
+    monto DECIMAL(12,2) NOT NULL,
+    medio_pago ENUM('EFECTIVO','TRANSFERENCIA','DEPOSITO','YAPE_PLIN') NOT NULL,
+    numero_operacion VARCHAR(40) NULL,
+    fecha_pago DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    usuario_id INT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_pagos_cc_fecha (cliente_credito_id, fecha_pago),
+    INDEX idx_pagos_comp (comprobante_id),
+    CONSTRAINT chk_pago_monto_positivo CHECK (monto > 0),
+    CONSTRAINT fk_pago_cc FOREIGN KEY (cliente_credito_id) REFERENCES clientes_credito(id),
+    CONSTRAINT fk_pago_comp FOREIGN KEY (comprobante_id) REFERENCES comprobantes(id),
+    CONSTRAINT fk_pago_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE notas_credito (
@@ -653,7 +676,7 @@ INSERT INTO clientes (id, tipo_documento_id, numero_documento, razon_social_nomb
 INSERT INTO clientes_credito (id, cliente_id, limite_credito, saldo_actual, dias_credito, activo, usuario_id) VALUES
 (1, 3, 8000.00, 1485.00, 15, 1, 1),
 (2, 4, 5000.00,  712.00, 15, 1, 1),
-(3, 5, 3500.00,    0.00, 15, 1, 1);
+(3, 5, 3500.00,  500.00, 15, 1, 1);
 
 INSERT INTO placas_autorizadas (id, cliente_credito_id, placa, vehiculo_descripcion, conductor_habitual, activo, usuario_id) VALUES
 (1, 1, 'W4K-812', 'Camión Volvo FH16 Blanco',       'Segundo Ramírez', 1, 1),
@@ -663,7 +686,7 @@ INSERT INTO placas_autorizadas (id, cliente_credito_id, placa, vehiculo_descripc
 
 INSERT INTO series_comprobante (id, tipo_comprobante, serie, correlativo_actual, tipo_doc_afectado, activo) VALUES
 (1, 'BOLETA',       'B001', 4, NULL, 1),
-(2, 'FACTURA',      'F001', 2, NULL, 1),
+(2, 'FACTURA',      'F001', 3, NULL, 1),
 (3, 'NOTA_CREDITO', 'BC01', 0, 'BOLETA', 1),
 (4, 'NOTA_CREDITO', 'FC01', 0, 'FACTURA', 1);
 
@@ -729,10 +752,18 @@ INSERT INTO lecturas (id, turno_id, manguera_id, contometro_inicial, contometro_
 (7, 2, 3, 18395.000, NULL, 0.000, 15.000, 0.000, NULL, 2),
 (8, 2, 4,  9630.750, NULL, 0.000, 10.000, 0.000, NULL, 2);
 
-INSERT INTO comprobantes (id, serie_id, tipo_comprobante, serie, numero, cliente_id, placa_vehiculo, tipo_afectacion_id, tasa_igv, op_gravadas, op_exoneradas, igv, total, origen, estado, fecha_emision, usuario_id) VALUES
-(4, 1, 'BOLETA',  'B001', 3, 1, 'M4N-102', 1, 18.00, 419.49, 0.00, 75.51, 495.00, 'DESPACHO', 'EMITIDO', CONCAT(CURDATE(), ' 07:40:00'), 3),
-(5, 2, 'FACTURA', 'F001', 2, 5, 'B9P-772', 1, 18.00, 301.69, 0.00, 54.31, 356.00, 'DESPACHO', 'EMITIDO', CONCAT(CURDATE(), ' 08:50:00'), 3),
-(6, 1, 'BOLETA',  'B001', 4, 1, NULL,      1, 18.00,  59.32, 0.00, 10.68,  70.00, 'TIENDA',   'EMITIDO', CONCAT(CURDATE(), ' 09:15:00'), 5);
+INSERT INTO comprobantes (id, serie_id, tipo_comprobante, serie, numero, cliente_id, placa_vehiculo, tipo_afectacion_id, tasa_igv, op_gravadas, op_exoneradas, igv, total, origen, estado, fecha_emision, fecha_vencimiento, estado_pago, usuario_id) VALUES
+(4, 1, 'BOLETA',  'B001', 3, 1, 'M4N-102', 1, 18.00, 419.49, 0.00,  75.51, 495.00, 'DESPACHO',       'EMITIDO', CONCAT(CURDATE(), ' 07:40:00'), NULL, 'NO_APLICA', 3),
+(5, 2, 'FACTURA', 'F001', 2, 5, 'B9P-772', 1, 18.00, 301.69, 0.00,  54.31, 356.00, 'DESPACHO',       'EMITIDO', CONCAT(CURDATE(), ' 08:50:00'), NULL, 'NO_APLICA', 3),
+(6, 1, 'BOLETA',  'B001', 4, 1, NULL,      1, 18.00,  59.32, 0.00,  10.68,  70.00, 'TIENDA',         'EMITIDO', CONCAT(CURDATE(), ' 09:15:00'), NULL, 'NO_APLICA', 5),
+(7, 2, 'FACTURA', 'F001', 3, 5, 'B9P-772', 1, 18.00, 762.71, 0.00, 137.29, 900.00, 'VALES_QUINCENA', 'EMITIDO', CONCAT(DATE_SUB(CURDATE(), INTERVAL 5 DAY), ' 18:00:00'), DATE_ADD(DATE_SUB(CURDATE(), INTERVAL 5 DAY), INTERVAL 15 DAY), 'PARCIAL', 2);
+
+-- Vale histórico facturado vinculado a F001-00000003 y pago parcial de S/ 400.00 (deuda restante S/ 500.00)
+INSERT INTO vales (id, numero_vale, cliente_credito_id, placa_autorizada_id, turno_id, conductor, fecha_emision, galones_total, monto_total, estado, comprobante_id, periodo_quincena, usuario_id) VALUES
+(3, 'VAL-2026-0000', 3, 4, 1, 'Elmer Soto', CONCAT(DATE_SUB(CURDATE(), INTERVAL 5 DAY), ' 11:00:00'), 50.000, 900.00, 'FACTURADO', 7, CONCAT(DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 5 DAY), '%Y-%m'), IF(DAY(DATE_SUB(CURDATE(), INTERVAL 5 DAY)) <= 15, '-Q1', '-Q2')), 3);
+
+INSERT INTO pagos_credito (id, cliente_credito_id, comprobante_id, monto, medio_pago, numero_operacion, fecha_pago, usuario_id) VALUES
+(1, 3, 7, 400.00, 'TRANSFERENCIA', 'OP-004512', CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 10:30:00'), 2);
 
 INSERT INTO despachos (turno_id, manguera_id, grifero_id, combustible_id, precio_combustible_id, precio_unitario, tipo_afectacion_id, tasa_igv, galones, valor_venta, igv, total, medio_pago, placa, comprobante_id, vale_id, fecha_hora, usuario_id) VALUES
 (2, 1, 3, 1, 4, 16.500, 1, 18.00, 30.000, 419.49, 75.51, 495.00, 'EFECTIVO',  'M4N-102', 4, NULL, CONCAT(CURDATE(), ' 07:40:00'), 3),
