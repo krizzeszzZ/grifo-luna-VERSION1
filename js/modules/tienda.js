@@ -21,11 +21,26 @@ window.Modules.tienda = (function () {
       }
     }
 
-    function draw(data, ventas) {
-      const activos = data.productos.filter((p) => Number(p.activo) === 1);
-      const clienteOpts = data.clientes.map((c) =>
+    function filtrarClientesPorComprobante(clientes, tipoComp) {
+      if (tipoComp === 'FACTURA') {
+        return clientes.filter((c) => String(c.tipo_doc_codigo) === '6');
+      }
+      return clientes.filter((c) => ['1', '4', '7'].includes(String(c.tipo_doc_codigo)));
+    }
+
+    function renderClienteOptions(clientes, tipoComp) {
+      const lista = filtrarClientesPorComprobante(clientes, tipoComp);
+      if (!lista.length) {
+        return '<option value="">Sin clientes compatibles registrados</option>';
+      }
+      return lista.map((c) =>
         `<option value="${c.id}">${UI.esc(c.tipo_doc_abrev)} ${UI.esc(c.numero_documento)} - ${UI.esc(c.razon_social_nombre)}</option>`
       ).join('');
+    }
+
+    function draw(data, ventas) {
+      const activos = data.productos.filter((p) => Number(p.activo) === 1);
+      const clienteOpts = renderClienteOptions(data.clientes, 'BOLETA');
 
       container.innerHTML = `
         <div class="grid-despacho">
@@ -64,7 +79,6 @@ window.Modules.tienda = (function () {
                 <select id="vt-comp" class="form-control">
                   <option value="BOLETA">Boleta Electrónica (B001)</option>
                   <option value="FACTURA">Factura Electrónica (F001)</option>
-                  <option value="NINGUNO">Ticket Interno</option>
                 </select>
               </div>
               <div class="form-group">
@@ -179,10 +193,23 @@ window.Modules.tienda = (function () {
         });
       });
 
+      const vtCompEl = document.getElementById('vt-comp');
+      const vtClienteEl = document.getElementById('vt-cliente');
+      if (vtCompEl && vtClienteEl) {
+        vtCompEl.addEventListener('change', () => {
+          vtClienteEl.innerHTML = renderClienteOptions(data.clientes, vtCompEl.value);
+        });
+      }
+
       document.getElementById('form-venta-tienda').addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!cart.length) {
           UI.toast('Agregue al menos un producto al carrito.', 'warning');
+          return;
+        }
+        const clienteIdVal = Number(document.getElementById('vt-cliente').value || 0);
+        if (!clienteIdVal) {
+          UI.toast('Seleccione un cliente válido para emitir el comprobante.', 'warning');
           return;
         }
         const btn = document.getElementById('btn-cobrar-tienda');
@@ -192,7 +219,7 @@ window.Modules.tienda = (function () {
               items: cart.map((c) => ({ producto_id: c.producto_id, cantidad: c.cantidad })),
               medio_pago: document.getElementById('vt-medio').value,
               tipo_comprobante: document.getElementById('vt-comp').value,
-              cliente_id: Number(document.getElementById('vt-cliente').value || 1),
+              cliente_id: clienteIdVal,
               placa: document.getElementById('vt-placa').value.trim()
             });
             const compTxt = res.data.comprobante ? ` · ${res.data.comprobante.numero_completo}` : '';

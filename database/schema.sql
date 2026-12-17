@@ -571,7 +571,8 @@ INSERT INTO parametros_sistema (clave, valor, descripcion, tipo, usuario_id) VAL
 ('nombre_empresa', 'GRIFO LUNA S.A.C.', 'Razón social para comprobantes electrónicos', 'TEXTO', 1),
 ('ruc_empresa', '20601234565', 'RUC de la estación de servicio', 'TEXTO', 1),
 ('direccion_empresa', 'Av. Jacintillo Km 2.5, Rupa Rupa, Leoncio Prado, Huánuco', 'Dirección fiscal de la estación', 'TEXTO', 1),
-('moneda_simbolo', 'S/', 'Símbolo monetario por defecto', 'TEXTO', 1);
+('moneda_simbolo', 'S/', 'Símbolo monetario por defecto', 'TEXTO', 1),
+('monto_boleta_identificacion', '700.00', 'Monto mínimo en soles para exigir identificación de cliente en boleta de venta (SUNAT)', 'NUMERO', 1);
 
 INSERT INTO combustibles (id, codigo, nombre, unidad, color_hex, activo) VALUES
 (1, 'DIESEL_B5',  'Diésel B5',   'GLN', '#0F172A', 1),

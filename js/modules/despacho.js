@@ -64,8 +64,26 @@ window.Modules.despacho = (function () {
 
     let selectedManguera = getManguerasVisibles()[0] || null;
     let selectedGriferoId = null;
+    let selectedTipoComp = 'BOLETA';
     let modo = 'MONTO';
     let validacionCredito = null;
+
+    function filtrarClientesPorComprobante(clientes, tipoComp) {
+      if (tipoComp === 'FACTURA') {
+        return clientes.filter((c) => String(c.tipo_doc_codigo) === '6');
+      }
+      return clientes.filter((c) => ['1', '4', '7'].includes(String(c.tipo_doc_codigo)));
+    }
+
+    function renderClienteOptions(clientes, tipoComp) {
+      const lista = filtrarClientesPorComprobante(clientes, tipoComp);
+      if (!lista.length) {
+        return '<option value="">Sin clientes compatibles registrados</option>';
+      }
+      return lista.map((c) =>
+        `<option value="${c.id}" data-doc-tipo="${c.tipo_doc_abrev}" data-doc-num="${UI.esc(c.numero_documento)}">${UI.esc(c.tipo_doc_abrev)} ${UI.esc(c.numero_documento)} - ${UI.esc(c.razon_social_nombre)}</option>`
+      ).join('');
+    }
 
     function getPrecioActual() {
       if (!selectedManguera) return 0;
@@ -109,9 +127,7 @@ window.Modules.despacho = (function () {
         }).join('')
         : `<div class="alert alert-warning" style="grid-column:1 / -1;">${Icons.get('alert', 18)}<span>No tienes surtidores asignados en el turno activo. Solicita al supervisor que te asigne un surtidor.</span></div>`;
 
-      const clienteOptions = data.clientes.map((c) =>
-        `<option value="${c.id}" data-doc-tipo="${c.tipo_doc_abrev}" data-doc-num="${UI.esc(c.numero_documento)}">${UI.esc(c.tipo_doc_abrev)} ${UI.esc(c.numero_documento)} - ${UI.esc(c.razon_social_nombre)}</option>`
-      ).join('');
+      const clienteOptions = renderClienteOptions(data.clientes, selectedTipoComp);
 
       const creditoOptions = data.creditos.map((cc) =>
         `<option value="${cc.id}">${UI.esc(cc.razon_social_nombre)} (Disp: ${UI.moneda(cc.saldo_disponible)})</option>`
@@ -199,9 +215,8 @@ window.Modules.despacho = (function () {
                 <div class="form-group">
                   <label class="form-label" for="desp-tipo-comp">Comprobante SUNAT</label>
                   <select id="desp-tipo-comp" class="form-control">
-                    <option value="BOLETA">Boleta Electrónica (B001)</option>
-                    <option value="FACTURA">Factura Electrónica (F001 - RUC + Placa)</option>
-                    <option value="NINGUNO">Solo Ticket Interno</option>
+                    <option value="BOLETA" ${selectedTipoComp === 'BOLETA' ? 'selected' : ''}>Boleta Electrónica (B001)</option>
+                    <option value="FACTURA" ${selectedTipoComp === 'FACTURA' ? 'selected' : ''}>Factura Electrónica (F001 - RUC + Placa)</option>
                   </select>
                 </div>
 
@@ -351,6 +366,15 @@ window.Modules.despacho = (function () {
 
       valorInput.addEventListener('input', recalcular);
 
+      const tipoCompSelect = document.getElementById('desp-tipo-comp');
+      const clienteSelect = document.getElementById('desp-cliente');
+      if (tipoCompSelect && clienteSelect) {
+        tipoCompSelect.addEventListener('change', () => {
+          selectedTipoComp = tipoCompSelect.value;
+          clienteSelect.innerHTML = renderClienteOptions(data.clientes, selectedTipoComp);
+        });
+      }
+
       medioSelect.addEventListener('change', () => {
         const esVale = medioSelect.value === 'VALE_CREDITO';
         document.getElementById('bloque-contado').classList.toggle('hidden', esVale);
@@ -430,6 +454,7 @@ window.Modules.despacho = (function () {
               const res = await Api.post('api/admin/clientes/guardar', payload);
               UI.toast('Cliente registrado.');
               modal.remove();
+              selectedTipoComp = payload.tipo_documento_id === 3 ? 'FACTURA' : 'BOLETA';
               const fresh = await Api.get('api/despachos/inicial');
               data = fresh.data;
               renderView();
@@ -459,7 +484,13 @@ window.Modules.despacho = (function () {
         }
         const medio = medioSelect.value;
         const tipoComp = document.getElementById('desp-tipo-comp').value;
+        const clienteIdVal = Number(document.getElementById('desp-cliente').value || 0);
         const placa = placaInput.value.trim();
+
+        if (medio !== 'VALE_CREDITO' && !clienteIdVal) {
+          UI.toast('Seleccione un cliente válido para emitir el comprobante.', 'warning');
+          return;
+        }
 
         if (medio !== 'VALE_CREDITO' && tipoComp === 'FACTURA') {
           if (!Validators.validarPlaca(placa)) {
@@ -483,7 +514,7 @@ window.Modules.despacho = (function () {
               galones: modo === 'GALONES' ? Number(valorInput.value) : null,
               medio_pago: medio,
               tipo_comprobante: tipoComp,
-              cliente_id: Number(document.getElementById('desp-cliente').value || 1),
+              cliente_id: clienteIdVal || 1,
               cliente_credito_id: document.getElementById('desp-cc-id').value || null,
               conductor: document.getElementById('desp-conductor').value.trim(),
               placa

@@ -174,20 +174,21 @@ class DespachoModel extends BaseModel
                 $this->db->prepare('UPDATE clientes_credito SET saldo_actual = :saldo, usuario_id = :u WHERE id = :id')
                     ->execute([':saldo' => $nuevoSaldo, ':u' => $usuarioId, ':id' => (int) $ccRow['id']]);
             } else {
-                // Emisión de comprobante (BOLETA, FACTURA o NINGUNO para ticket interno)
-                $tipoComp = $datos['tipo_comprobante'] ?? 'BOLETA';
-                if (in_array($tipoComp, ['BOLETA', 'FACTURA'], true)) {
-                    $clienteId = !empty($datos['cliente_id']) ? (int) $datos['cliente_id'] : 1;
-                    $comprobante = (new ComprobanteModel())->generarEnTransaccion(
-                        $tipoComp,
-                        $clienteId,
-                        $placaNorm,
-                        $afectacion,
-                        $desglose,
-                        'DESPACHO',
-                        $usuarioId
-                    );
+                // Emisión de comprobante obligatorio (BOLETA o FACTURA)
+                $tipoComp = (string) ($datos['tipo_comprobante'] ?? 'BOLETA');
+                if (!in_array($tipoComp, ['BOLETA', 'FACTURA'], true)) {
+                    throw new InvalidArgumentException('Tipo de comprobante inválido. Debe emitir BOLETA o FACTURA.');
                 }
+                $clienteId = !empty($datos['cliente_id']) ? (int) $datos['cliente_id'] : 1;
+                $comprobante = (new ComprobanteModel())->generarEnTransaccion(
+                    $tipoComp,
+                    $clienteId,
+                    $placaNorm,
+                    $afectacion,
+                    $desglose,
+                    'DESPACHO',
+                    $usuarioId
+                );
             }
 
             // 7. Guardar despacho con precio histórico usado y desglose IGV

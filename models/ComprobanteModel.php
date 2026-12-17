@@ -72,7 +72,27 @@ class ComprobanteModel extends BaseModel
             ? Validator::normalizarPlaca($placaVehiculo)
             : null;
 
-        if ($tipoComprobante === 'FACTURA') {
+        if ($tipoComprobante === 'BOLETA') {
+            if ($cliente['tipo_doc_codigo'] === '6') {
+                throw new InvalidArgumentException('Para clientes con RUC corresponde emitir FACTURA (serie F001)');
+            }
+            if (!in_array($cliente['tipo_doc_codigo'], ['1', '4', '7'], true)) {
+                throw new InvalidArgumentException('Para emitir BOLETA el cliente debe contar con DNI, Carné de Extranjería o Pasaporte.');
+            }
+
+            $paramMonto = (new ParametroModel())->obtenerValor('monto_boleta_identificacion');
+            if ($paramMonto === '' || !is_numeric($paramMonto)) {
+                throw new DomainException('No se encuentra configurado el parámetro monto_boleta_identificacion en el sistema.');
+            }
+            $montoIdent = (float) $paramMonto;
+            $esClienteGenerico = ((int) $cliente['id'] === 1 || trim((string) $cliente['numero_documento']) === '00000000');
+            if ($montoIdent > 0 && round((float) ($desglose['total'] ?? 0), 2) >= $montoIdent && $esClienteGenerico) {
+                throw new DomainException(sprintf(
+                    'Las boletas de S/ %.2f o más exigen identificar al cliente (no se permite CLIENTES VARIOS).',
+                    $montoIdent
+                ));
+            }
+        } elseif ($tipoComprobante === 'FACTURA') {
             if ($cliente['tipo_doc_codigo'] !== '6' || !Validator::validarRuc($cliente['numero_documento'])) {
                 throw new InvalidArgumentException('Para emitir FACTURA el cliente debe tener RUC válido de 11 dígitos.');
             }

@@ -87,6 +87,9 @@ class TiendaModel extends BaseModel
         if (empty($items)) {
             throw new InvalidArgumentException('Agregue al menos un producto al carrito.');
         }
+        if (!in_array($tipoComp, ['BOLETA', 'FACTURA'], true)) {
+            throw new InvalidArgumentException('Tipo de comprobante inválido. Debe emitir BOLETA o FACTURA.');
+        }
 
         $this->beginTransaction();
         try {
@@ -143,23 +146,20 @@ class TiendaModel extends BaseModel
                 ];
             }
 
-            $comprobante = null;
-            if (in_array($tipoComp, ['BOLETA', 'FACTURA'], true)) {
-                $comprobante = (new ComprobanteModel())->generarEnTransaccion(
-                    $tipoComp,
-                    $clienteId,
-                    $placa,
-                    $afectDefecto,
-                    [
-                        'op_gravadas'   => $opGravadas,
-                        'op_exoneradas' => $opExoneradas,
-                        'igv'           => $igvTotal,
-                        'total'         => $totalVenta,
-                    ],
-                    'TIENDA',
-                    $cajeroId
-                );
-            }
+            $comprobante = (new ComprobanteModel())->generarEnTransaccion(
+                $tipoComp,
+                $clienteId,
+                $placa,
+                $afectDefecto,
+                [
+                    'op_gravadas'   => $opGravadas,
+                    'op_exoneradas' => $opExoneradas,
+                    'igv'           => $igvTotal,
+                    'total'         => $totalVenta,
+                ],
+                'TIENDA',
+                $cajeroId
+            );
 
             $stmtVt = $this->db->prepare(
                 'INSERT INTO ventas_tienda
