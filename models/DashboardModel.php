@@ -114,7 +114,7 @@ class DashboardModel extends BaseModel
         $stmtDifTurnos->execute([':desde' => $desde, ':hasta' => $hasta]);
         $cuadreTurnos = $stmtDifTurnos->fetchAll();
 
-        // 4B. Faltantes y sobrantes por grifero (arqueos de caja)
+        // 4B. Faltantes y sobrantes por grifero (arqueos de caja en soles)
         $stmtArq = $this->db->prepare(
             "SELECT a.turno_id, t.codigo AS turno_codigo, t.fecha,
                     u.nombre_completo AS grifero_nombre,
@@ -128,6 +128,30 @@ class DashboardModel extends BaseModel
         );
         $stmtArq->execute([':desde' => $desde, ':hasta' => $hasta]);
         $arqueosGriferos = $stmtArq->fetchAll();
+
+        // 4C. Faltantes y sobrantes en galones por grifero responsable
+        $whereGalGrif = ['t.fecha BETWEEN :desde AND :hasta', 'l.grifero_responsable_id IS NOT NULL'];
+        $paramsGalGrif = [':desde' => $desde, ':hasta' => $hasta];
+        if ($turnoId) {
+            $whereGalGrif[] = 'l.turno_id = :turno_id';
+            $paramsGalGrif[':turno_id'] = $turnoId;
+        }
+        $stmtGalGrif = $this->db->prepare(
+            'SELECT l.turno_id, t.codigo AS turno_codigo, t.fecha,
+                    u.id AS grifero_id, u.nombre_completo AS grifero_nombre,
+                    COALESCE(SUM(l.galones_contometro), 0) AS gal_contometro,
+                    COALESCE(SUM(l.galones_despachados), 0) AS gal_despachados,
+                    COALESCE(SUM(l.diferencia_galones), 0) AS diferencia_galones
+             FROM lecturas l
+             INNER JOIN turnos t ON t.id = l.turno_id
+             INNER JOIN usuarios u ON u.id = l.grifero_responsable_id
+             WHERE ' . implode(' AND ', $whereGalGrif) . '
+             GROUP BY l.turno_id, t.codigo, t.fecha, u.id, u.nombre_completo
+             ORDER BY l.turno_id DESC, u.nombre_completo ASC
+             LIMIT 15'
+        );
+        $stmtGalGrif->execute($paramsGalGrif);
+        $faltantesGalonesGriferos = $stmtGalGrif->fetchAll();
 
         // 5. Saldo de crédito usado por cliente frente a su límite
         $creditos = (new CreditoModel())->listarClientesCredito();
@@ -181,8 +205,9 @@ class DashboardModel extends BaseModel
             'por_turno'        => $porTurno,
             'por_medio_pago'   => $porMedioPago,
             'tanques'          => $tanques,
-            'cuadre_turnos'    => $cuadreTurnos,
-            'arqueos_griferos' => $arqueosGriferos,
+            'cuadre_turnos'             => $cuadreTurnos,
+            'arqueos_griferos'          => $arqueosGriferos,
+            'faltantes_galones_griferos'=> $faltantesGalonesGriferos,
             'creditos'         => $creditos,
             'tienda_vs_comb'   => [
                 'combustible' => round((float) ($totComb['total_soles'] ?? 0), 2),

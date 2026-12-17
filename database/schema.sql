@@ -11,6 +11,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 -- Limpieza ordenada para ejecución limpia desde cero
 DROP TABLE IF EXISTS auditoria;
 DROP TABLE IF EXISTS arqueos_caja;
+DROP TABLE IF EXISTS varillajes_turno;
 DROP TABLE IF EXISTS detalle_ventas_tienda;
 DROP TABLE IF EXISTS ventas_tienda;
 DROP TABLE IF EXISTS productos_tienda;
@@ -281,13 +282,31 @@ CREATE TABLE lecturas (
     galones_contometro DECIMAL(12,3) NOT NULL DEFAULT 0.000,
     galones_despachados DECIMAL(12,3) NOT NULL DEFAULT 0.000,
     diferencia_galones DECIMAL(12,3) NOT NULL DEFAULT 0.000 COMMENT 'despachados - contometro (- faltante, + sobrante)',
+    grifero_responsable_id INT UNSIGNED NULL,
     usuario_id INT UNSIGNED NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_lectura_turno_manguera (turno_id, manguera_id),
     CONSTRAINT fk_lecturas_turno FOREIGN KEY (turno_id) REFERENCES turnos(id),
     CONSTRAINT fk_lecturas_manguera FOREIGN KEY (manguera_id) REFERENCES mangueras(id),
+    CONSTRAINT fk_lecturas_grifero_resp FOREIGN KEY (grifero_responsable_id) REFERENCES usuarios(id),
     CONSTRAINT fk_lecturas_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE varillajes_turno (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    turno_id INT UNSIGNED NOT NULL,
+    tanque_id INT UNSIGNED NOT NULL,
+    stock_sistema DECIMAL(12,3) NOT NULL,
+    stock_medido DECIMAL(12,3) NOT NULL,
+    diferencia DECIMAL(12,3) NOT NULL COMMENT 'stock_medido - stock_sistema',
+    usuario_id INT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_varillaje_turno_tanque (turno_id, tanque_id),
+    CONSTRAINT fk_var_turno FOREIGN KEY (turno_id) REFERENCES turnos(id),
+    CONSTRAINT fk_var_tanque FOREIGN KEY (tanque_id) REFERENCES tanques(id),
+    CONSTRAINT fk_var_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
@@ -680,11 +699,16 @@ INSERT INTO despachos (turno_id, manguera_id, grifero_id, combustible_id, precio
 (1, 4, 3, 3, 6, 19.600, 1, 18.00, 15.000, 249.15, 44.85, 294.00, 'YAPE_PLIN',    'P2R-510', NULL, NULL, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 13:05:00'), 3);
 
 -- Lecturas del Turno 1 (M1 muestra pequeña diferencia de 0.500 gln entre contómetro y despachos)
-INSERT INTO lecturas (turno_id, manguera_id, contometro_inicial, contometro_final, galones_contometro, galones_despachados, diferencia_galones, usuario_id) VALUES
-(1, 1, 14120.000, 14220.500, 100.500, 100.000, -0.500, 2),
-(1, 2, 21840.250, 21870.250,  30.000,  30.000,  0.000, 2),
-(1, 3, 18355.000, 18395.000,  40.000,  40.000,  0.000, 2),
-(1, 4,  9615.750,  9630.750,  15.000,  15.000,  0.000, 2);
+INSERT INTO lecturas (id, turno_id, manguera_id, contometro_inicial, contometro_final, galones_contometro, galones_despachados, diferencia_galones, grifero_responsable_id, usuario_id) VALUES
+(1, 1, 1, 14120.000, 14220.500, 100.500, 100.000, -0.500, 3, 2),
+(2, 1, 2, 21840.250, 21870.250,  30.000,  30.000,  0.000, 3, 2),
+(3, 1, 3, 18355.000, 18395.000,  40.000,  40.000,  0.000, 3, 2),
+(4, 1, 4,  9615.750,  9630.750,  15.000,  15.000,  0.000, 3, 2);
+
+INSERT INTO varillajes_turno (turno_id, tanque_id, stock_sistema, stock_medido, diferencia, usuario_id) VALUES
+(1, 1, 3280.000, 3280.000, 0.000, 2),
+(1, 2, 2515.000, 2515.000, 0.000, 2),
+(1, 3,  550.000,  550.000, 0.000, 2);
 
 -- Arqueo del Turno 1 para grifero1 (efectivo + tarjeta/yape + vales)
 INSERT INTO arqueos_caja (turno_id, grifero_id, efectivo_declarado, tarjetas_declarado, vales_declarado, total_declarado, efectivo_sistema, tarjetas_sistema, vales_sistema, total_sistema, diferencia, estado_cuadre, observaciones, usuario_id) VALUES
@@ -699,11 +723,11 @@ INSERT INTO turno_griferos (turno_id, grifero_id, surtidor_id, usuario_id) VALUE
 (2, 3, 1, 2),
 (2, 4, 2, 2);
 
-INSERT INTO lecturas (turno_id, manguera_id, contometro_inicial, contometro_final, galones_contometro, galones_despachados, diferencia_galones, usuario_id) VALUES
-(2, 1, 14220.500, NULL, 0.000, 30.000, 0.000, 2),
-(2, 2, 21870.250, NULL, 0.000, 20.000, 0.000, 2),
-(2, 3, 18395.000, NULL, 0.000, 15.000, 0.000, 2),
-(2, 4,  9630.750, NULL, 0.000, 10.000, 0.000, 2);
+INSERT INTO lecturas (id, turno_id, manguera_id, contometro_inicial, contometro_final, galones_contometro, galones_despachados, diferencia_galones, grifero_responsable_id, usuario_id) VALUES
+(5, 2, 1, 14220.500, NULL, 0.000, 30.000, 0.000, NULL, 2),
+(6, 2, 2, 21870.250, NULL, 0.000, 20.000, 0.000, NULL, 2),
+(7, 2, 3, 18395.000, NULL, 0.000, 15.000, 0.000, NULL, 2),
+(8, 2, 4,  9630.750, NULL, 0.000, 10.000, 0.000, NULL, 2);
 
 INSERT INTO comprobantes (id, serie_id, tipo_comprobante, serie, numero, cliente_id, placa_vehiculo, tipo_afectacion_id, tasa_igv, op_gravadas, op_exoneradas, igv, total, origen, estado, fecha_emision, usuario_id) VALUES
 (4, 1, 'BOLETA',  'B001', 3, 1, 'M4N-102', 1, 18.00, 419.49, 0.00, 75.51, 495.00, 'DESPACHO', 'EMITIDO', CONCAT(CURDATE(), ' 07:40:00'), 3),
@@ -738,12 +762,13 @@ INSERT INTO auditoria (usuario_id, accion, tabla, registro_id, detalle_json, ip_
 
 -- Kardex semilla coherente con stock_actual de cada tanque (STOCK_INICIAL + RECEPCION - DESPACHOS)
 INSERT INTO movimientos_tanque (tanque_id, tipo, galones, stock_anterior, stock_resultante, referencia_tabla, referencia_id, motivo, usuario_id, fecha_hora) VALUES
--- TK-01 (Diésel B5): 1385.500 + 1994.500 - 10.000 - 90.000 - 30.000 = 3250.000
-(1, 'STOCK_INICIAL', 1385.500,    0.000, 1385.500, 'tanques',     1, 'Saldo inicial de apertura del sistema', 1, CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 06:00:00')),
-(1, 'RECEPCION',     1994.500, 1385.500, 3380.000, 'recepciones', 1, 'Descarga cisterna PETROPERU Guía T001-00045821', 2, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 05:30:00')),
-(1, 'DESPACHO',       -10.000, 3380.000, 3370.000, 'despachos',   1, 'Despacho M1-DB5 Turno 1', 3, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 08:15:00')),
-(1, 'DESPACHO',       -90.000, 3370.000, 3280.000, 'despachos',   2, 'Despacho M1-DB5 Turno 1', 3, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 09:20:00')),
-(1, 'DESPACHO',       -30.000, 3280.000, 3250.000, 'despachos',   6, 'Despacho M1-DB5 Turno 2', 3, CONCAT(CURDATE(), ' 07:40:00')),
+-- TK-01 (Diésel B5): 1386.000 + 1994.500 - 10.000 - 90.000 - 0.500 - 30.000 = 3250.000
+(1, 'STOCK_INICIAL',     1386.000,    0.000, 1386.000, 'tanques',     1, 'Saldo inicial de apertura del sistema', 1, CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 06:00:00')),
+(1, 'RECEPCION',         1994.500, 1386.000, 3380.500, 'recepciones', 1, 'Descarga cisterna PETROPERU Guía T001-00045821', 2, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 05:30:00')),
+(1, 'DESPACHO',           -10.000, 3380.500, 3370.500, 'despachos',   1, 'Despacho M1-DB5 Turno 1', 3, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 08:15:00')),
+(1, 'DESPACHO',           -90.000, 3370.500, 3280.500, 'despachos',   2, 'Despacho M1-DB5 Turno 1', 3, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 09:20:00')),
+(1, 'AJUSTE_CONTOMETRO',   -0.500, 3280.500, 3280.000, 'lecturas',    1, 'Cierre turno 1, manguera M1-DB5', 2, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 14:00:00')),
+(1, 'DESPACHO',           -30.000, 3280.000, 3250.000, 'despachos',   6, 'Despacho M1-DB5 Turno 2', 3, CONCAT(CURDATE(), ' 07:40:00')),
 -- TK-02 (Gasohol 90): 2585.000 - 30.000 - 40.000 - 20.000 - 15.000 = 2480.000
 (2, 'STOCK_INICIAL', 2585.000,    0.000, 2585.000, 'tanques',     2, 'Saldo inicial de apertura del sistema', 1, CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 06:00:00')),
 (2, 'DESPACHO',       -30.000, 2585.000, 2555.000, 'despachos',   3, 'Despacho M2-G90 Turno 1', 3, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 10:30:00')),

@@ -88,14 +88,18 @@ class TurnoController extends BaseController
             $input = $this->getJsonInput();
             $turnoId = (int) ($input['turno_id'] ?? 0);
             $lecturas = $input['lecturas_finales'] ?? [];
+            $varillajes = $input['varillajes'] ?? [];
             $arqueos = $input['arqueos'] ?? [];
             $obs = Validator::limpiarTexto($input['observaciones'] ?? '', 255);
 
             if ($turnoId <= 0 || !is_array($lecturas) || empty($lecturas)) {
                 throw new InvalidArgumentException('Debe ingresar las lecturas finales de todas las mangueras.');
             }
+            if (!is_array($varillajes) || empty($varillajes)) {
+                throw new InvalidArgumentException('Debe ingresar el varillaje de cierre de todos los tanques activos.');
+            }
 
-            $res = (new TurnoModel())->cerrarTurno($turnoId, $lecturas, $arqueos, $obs, (int) $user['id']);
+            $res = (new TurnoModel())->cerrarTurno($turnoId, $lecturas, $varillajes, $arqueos, $obs, (int) $user['id']);
             Response::ok('Turno cerrado, contómetros y arqueo de caja registrados.', $res);
         });
     }

@@ -45,7 +45,7 @@ class TanqueModel extends BaseModel
         return $tanque;
     }
 
-    private function aplicarMovimiento(
+    public function aplicarMovimiento(
         int $tanqueId,
         float $galonesConSigno,
         string $tipo,
@@ -54,6 +54,10 @@ class TanqueModel extends BaseModel
         ?string $motivo,
         int $usuarioId
     ): array {
+        if (!$this->db->inTransaction()) {
+            throw new RuntimeException('aplicarMovimiento() requiere una transacción activa.');
+        }
+
         $tiposPermitidos = ['STOCK_INICIAL', 'RECEPCION', 'DESPACHO', 'AJUSTE_CONTOMETRO', 'AJUSTE_VARILLAJE'];
         if (!in_array($tipo, $tiposPermitidos, true)) {
             throw new InvalidArgumentException('Tipo de movimiento de tanque inválido.');

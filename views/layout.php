@@ -4,6 +4,11 @@
  */
 
 declare(strict_types=1);
+
+$assetUrl = static function (string $path): string {
+    $ver = @filemtime(BASE_PATH . $path) ?: 1;
+    return Format::esc(BASE_URL . $path . '?v=' . $ver);
+};
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -22,10 +27,10 @@ declare(strict_types=1);
             } catch (_) {}
         })();
     </script>
-    <link rel="stylesheet" href="<?= Format::esc(BASE_URL) ?>/css/variables.css">
-    <link rel="stylesheet" href="<?= Format::esc(BASE_URL) ?>/css/base.css">
-    <link rel="stylesheet" href="<?= Format::esc(BASE_URL) ?>/css/layout.css">
-    <link rel="stylesheet" href="<?= Format::esc(BASE_URL) ?>/css/components.css">
+    <link rel="stylesheet" href="<?= $assetUrl('/css/variables.css') ?>">
+    <link rel="stylesheet" href="<?= $assetUrl('/css/base.css') ?>">
+    <link rel="stylesheet" href="<?= $assetUrl('/css/layout.css') ?>">
+    <link rel="stylesheet" href="<?= $assetUrl('/css/components.css') ?>">
 </head>
 <body>
     <div id="app-shell" class="app-shell">
@@ -105,20 +110,20 @@ declare(strict_types=1);
 
     <!-- Chart.js por CDN con respaldo automático nativo en ui.js si no hay internet -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/icons.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/api.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/validators.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/ui.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/modules/dashboard.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/modules/despacho.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/modules/turnos.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/modules/recepciones.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/modules/kardex.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/modules/precios.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/modules/creditos.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/modules/tienda.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/modules/comprobantes.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/modules/admin.js" defer></script>
-    <script src="<?= Format::esc(BASE_URL) ?>/js/app.js" defer></script>
+    <script src="<?= $assetUrl('/js/icons.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/api.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/validators.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/ui.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/modules/dashboard.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/modules/despacho.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/modules/turnos.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/modules/recepciones.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/modules/kardex.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/modules/precios.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/modules/creditos.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/modules/tienda.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/modules/comprobantes.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/modules/admin.js') ?>" defer></script>
+    <script src="<?= $assetUrl('/js/app.js') ?>" defer></script>
 </body>
 </html>

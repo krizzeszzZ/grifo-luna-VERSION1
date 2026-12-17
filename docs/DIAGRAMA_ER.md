@@ -7,9 +7,10 @@ erDiagram
     ROLES ||--o{ USUARIOS : tiene
     TIPOS_DOCUMENTO ||--o{ CLIENTES : identifica
     COMBUSTIBLES ||--o{ PRECIOS_COMBUSTIBLE : historial
-    TIPOS_AFECTACION_IGV ||--o{ PRECIOS_COMBUSTIBLE : grava
     COMBUSTIBLES ||--o{ TANQUES : almacena
+    TANQUES ||--o{ MOVIMIENTOS_TANQUE : kardex
     TANQUES ||--o{ RECEPCIONES : recibe
+    TANQUES ||--o{ VARILLAJES_TURNO : varilla_cierre
     SURTIDORES ||--o{ MANGUERAS : contiene
     TANQUES ||--o{ MANGUERAS : alimenta
     COMBUSTIBLES ||--o{ MANGUERAS : expende
@@ -20,6 +21,7 @@ erDiagram
     SURTIDORES ||--o{ TURNO_GRIFEROS : operado_en
     TURNOS ||--o{ LECTURAS : registra
     MANGUERAS ||--o{ LECTURAS : mide
+    TURNOS ||--o{ VARILLAJES_TURNO : mide_tanques
     TURNOS ||--o{ ARQUEOS_CAJA : cuadra
     USUARIOS ||--o{ ARQUEOS_CAJA : declara
 
@@ -64,7 +66,6 @@ El sistema separa explícitamente el **cuadre físico de combustible** del **cua
 - **Cuadre financiero (por grifero):** Cada despacho guarda `grifero_id`. Al cerrar el turno, `arqueos_caja` consolida todo lo vendido por ese `grifero_id` across todos los surtidores que atendió (`efectivo_sistema`, `tarjetas_sistema`, `vales_sistema`) y lo compara contra lo declarado por el grifero, registrando cualquier faltante o sobrante a su nombre.
 
 ### Reto 3: ¿Qué pasa con el inventario si el contómetro dice 500 galones pero los despachos suman 492?
-Esa diferencia de **8 galones** indica que salieron físicamente 500 galones de la manguera (por ejemplo, despachos no digitados en caja, pruebas de calibración o fuga), mientras que el sistema solo descontó 492 al registrar los despachos:
-1. Al cerrar el turno, el supervisor ingresa el `contometro_final` real observado en el surtidor (500 gln de diferencia).
-2. El sistema guarda `galones_contometro = 500.000`, `galones_despachados = 492.000` y reporta `diferencia_galones = -8.000` (faltante en despachos frente al medidor físico) tanto en el detalle del turno como en el indicador 4 del Dashboard.
-3. En lugar de alterar retroactivamente despachos cerrados o borrar el movimiento, la diferencia queda auditada y permite al supervisor/administrador emitir un ajuste de inventario o verificar en el siguiente varillaje físico del tanque (medición directa con wincha en `recepciones` / inspección) para conciliar el stock real del tanque sin ocultar la merma ni el faltante.
+Esa diferencia de **8 galones** indica que salieron físicamente 500 galones de la manguera (por ejemplo, despachos no digitados en caja, pruebas de calibración o fuga), mientras que los despachos registrados solo descontaron 492. **El sistema SÍ ajusta automáticamente el stock del tanque al cerrar el turno**, en una única transacción atómica, siguiendo dos etapas en `TurnoModel::cerrarTurno` y `TanqueModel::aplicarMovimiento`:
+1. **Ajuste automático por contómetro (`AJUSTE_CONTOMETRO`):** Al ingresar el `contometro_final` de cada manguera, `TurnoModel::cerrarTurno` calcula `diferencia = galones_despachados - galones_contometro` (`492 - 500 = -8.000`), atribuye la diferencia en `lecturas.grifero_responsable_id` al grifero asignado al surtidor en `turno_griferos` e invoca a `TanqueModel::aplicarMovimiento()` con signo `-8.000` (referencia `lecturas.id`). El stock del tanque baja automáticamente esos 8 galones para reflejar la verdad física del contómetro sin alterar retroactivamente los despachos emitidos.
+2. **Conciliación por varillaje de cierre (`AJUSTE_VARILLAJE`):** Una vez aplicados todos los ajustes por contómetro, `TurnoModel::cerrarTurno` lee el `stock_actual` resultante de cada tanque activo, lo compara contra la medición física ingresada en `varillajes_turno` y, si existe diferencia (`stock_medido - stock_sistema != 0`), ejecuta otro movimiento automático `AJUSTE_VARILLAJE` mediante `TanqueModel::aplicarMovimiento()` (referencia `varillajes_turno.id`). Si cualquiera de los ajustes fallara (por ejemplo, stock negativo), toda la transacción se revierte y el turno permanece abierto.

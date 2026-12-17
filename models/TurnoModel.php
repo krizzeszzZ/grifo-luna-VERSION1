@@ -72,18 +72,41 @@ class TurnoModel extends BaseModel
 
         // Lecturas por manguera con cálculo en vivo de despachos registrados
         $stmtLec = $this->db->prepare(
-            'SELECT l.*, m.codigo AS manguera_codigo, m.surtidor_id, s.nombre AS surtidor_nombre,
-                    c.nombre AS combustible_nombre,
+            'SELECT l.*, m.codigo AS manguera_codigo, m.surtidor_id, m.tanque_id,
+                    s.nombre AS surtidor_nombre, c.nombre AS combustible_nombre,
+                    u_resp.nombre_completo AS grifero_responsable_nombre,
                     COALESCE((SELECT SUM(d.galones) FROM despachos d WHERE d.turno_id = l.turno_id AND d.manguera_id = l.manguera_id), 0) AS despachado_vivo
              FROM lecturas l
              INNER JOIN mangueras m ON m.id = l.manguera_id
              INNER JOIN surtidores s ON s.id = m.surtidor_id
              INNER JOIN combustibles c ON c.id = m.combustible_id
+             LEFT JOIN usuarios u_resp ON u_resp.id = l.grifero_responsable_id
              WHERE l.turno_id = :turno_id
              ORDER BY s.id, m.numero_manguera'
         );
         $stmtLec->execute([':turno_id' => $turnoId]);
         $lecturas = $stmtLec->fetchAll();
+
+        // Varillajes registrados al cierre (si existen)
+        $stmtVar = $this->db->prepare(
+            'SELECT v.*, t.codigo AS tanque_codigo, t.nombre AS tanque_nombre, c.nombre AS combustible_nombre
+             FROM varillajes_turno v
+             INNER JOIN tanques t ON t.id = v.tanque_id
+             INNER JOIN combustibles c ON c.id = t.combustible_id
+             WHERE v.turno_id = :turno_id
+             ORDER BY t.id ASC'
+        );
+        $stmtVar->execute([':turno_id' => $turnoId]);
+        $varillajes = $stmtVar->fetchAll();
+
+        // Tanques activos con stock en vivo (para modal de cierre)
+        $tanquesActivos = $this->db->query(
+            'SELECT t.id, t.codigo, t.nombre, t.capacidad_galones, t.stock_actual, c.nombre AS combustible_nombre
+             FROM tanques t
+             INNER JOIN combustibles c ON c.id = t.combustible_id
+             WHERE t.activo = 1
+             ORDER BY t.id ASC'
+        )->fetchAll();
 
         // Totales vendidos por grifero (para arqueo)
         $stmtG = $this->db->prepare(
@@ -123,6 +146,8 @@ class TurnoModel extends BaseModel
             'lecturas'        => $lecturas,
             'resumen_griferos'=> $resumenGriferos,
             'arqueos'         => $arqueos,
+            'varillajes'      => $varillajes,
+            'tanques'         => $tanquesActivos,
         ];
     }
 
@@ -216,8 +241,14 @@ class TurnoModel extends BaseModel
         }
     }
 
-    public function cerrarTurno(int $turnoId, array $lecturasFinales, array $arqueosInput, string $observaciones, int $supervisorId): array
-    {
+    public function cerrarTurno(
+        int $turnoId,
+        array $lecturasFinales,
+        array $varillajesInput,
+        array $arqueosInput,
+        string $observaciones,
+        int $supervisorId
+    ): array {
         $this->beginTransaction();
         try {
             $stmtT = $this->db->prepare('SELECT * FROM turnos WHERE id = :id FOR UPDATE');
@@ -236,10 +267,18 @@ class TurnoModel extends BaseModel
                 $mapaFinales[(int) $lf['manguera_id']] = round((float) $lf['contometro_final'], 3);
             }
 
+            // Asignaciones de griferos por surtidor en este turno (orden estable para atribuir diferencias)
+            $asignaciones = $this->listarAsignaciones($turnoId);
+            $griferosPorSurtidor = [];
+            foreach ($asignaciones as $asig) {
+                $griferosPorSurtidor[(int) $asig['surtidor_id']][] = $asig;
+            }
+
             $stmtLecs = $this->db->prepare(
-                'SELECT l.*, m.codigo AS manguera_codigo
+                'SELECT l.*, m.codigo AS manguera_codigo, m.tanque_id, m.surtidor_id, s.codigo AS surtidor_codigo
                  FROM lecturas l
                  INNER JOIN mangueras m ON m.id = l.manguera_id
+                 INNER JOIN surtidores s ON s.id = m.surtidor_id
                  WHERE l.turno_id = :turno_id
                  FOR UPDATE'
             );
@@ -247,12 +286,14 @@ class TurnoModel extends BaseModel
             $lecturas = $stmtLecs->fetchAll();
 
             $surtidorModel = new SurtidorModel();
+            $tanqueModel = new TanqueModel();
             $stmtUpdLec = $this->db->prepare(
                 'UPDATE lecturas
                  SET contometro_final = :final,
                      galones_contometro = :gal_cont,
                      galones_despachados = :gal_desp,
                      diferencia_galones = :dif,
+                     grifero_responsable_id = :grif_resp,
                      usuario_id = :usuario_id
                  WHERE id = :id'
             );
@@ -261,6 +302,10 @@ class TurnoModel extends BaseModel
             );
 
             $totalDiferenciaGalones = 0.0;
+            $ajustesAplicados = [];
+            $notasMultiGrifero = [];
+
+            // 1. Procesar lecturas de contómetro y aplicar AJUSTE_CONTOMETRO por manguera
             foreach ($lecturas as $lec) {
                 $mId = (int) $lec['manguera_id'];
                 if (!array_key_exists($mId, $mapaFinales)) {
@@ -279,19 +324,133 @@ class TurnoModel extends BaseModel
                 $dif = round($galDesp - $galCont, 3);
                 $totalDiferenciaGalones = round($totalDiferenciaGalones + $dif, 3);
 
+                $asigsSurt = $griferosPorSurtidor[(int) $lec['surtidor_id']] ?? [];
+                $griferoRespId = !empty($asigsSurt) ? (int) $asigsSurt[0]['grifero_id'] : null;
+                if (count($asigsSurt) > 1) {
+                    $notasMultiGrifero[] = sprintf(
+                        'Manguera %s (%s) con varios griferos; diferencia atribuida a %s.',
+                        $lec['manguera_codigo'],
+                        $lec['surtidor_codigo'],
+                        $asigsSurt[0]['grifero_nombre']
+                    );
+                }
+
                 $stmtUpdLec->execute([
                     ':final'      => $final,
                     ':gal_cont'   => $galCont,
                     ':gal_desp'   => $galDesp,
                     ':dif'        => $dif,
+                    ':grif_resp'  => $griferoRespId,
                     ':usuario_id' => $supervisorId,
                     ':id'         => (int) $lec['id'],
                 ]);
 
                 $surtidorModel->actualizarContometro($mId, $final, $supervisorId);
+
+                if (abs($dif) >= 0.001) {
+                    try {
+                        $tanqueRes = $tanqueModel->aplicarMovimiento(
+                            (int) $lec['tanque_id'],
+                            $dif,
+                            'AJUSTE_CONTOMETRO',
+                            'lecturas',
+                            (int) $lec['id'],
+                            "Cierre turno {$turno['codigo']}, manguera {$lec['manguera_codigo']}",
+                            $supervisorId
+                        );
+                    } catch (DomainException $e) {
+                        throw new DomainException("Error al ajustar por contómetro en manguera {$lec['manguera_codigo']}: {$e->getMessage()}");
+                    }
+
+                    $ajustesAplicados[] = [
+                        'tipo'             => 'AJUSTE_CONTOMETRO',
+                        'tanque_id'        => (int) $lec['tanque_id'],
+                        'tanque_codigo'    => $tanqueRes['codigo'],
+                        'referencia'       => $lec['manguera_codigo'],
+                        'galones'          => $dif,
+                        'stock_resultante' => $tanqueRes['stock_actual'],
+                    ];
+                }
             }
 
-            // Arqueo de caja por cada grifero involucrado en el turno
+            // 2. Varillaje de cierre: después de los ajustes por contómetro, leer stock del sistema y aplicar AJUSTE_VARILLAJE
+            $mapaVarillajes = [];
+            foreach ($varillajesInput as $vi) {
+                if (isset($vi['tanque_id']) && array_key_exists('stock_medido', $vi) && $vi['stock_medido'] !== '' && $vi['stock_medido'] !== null) {
+                    $mapaVarillajes[(int) $vi['tanque_id']] = round((float) $vi['stock_medido'], 3);
+                }
+            }
+
+            $tanquesActivos = $this->db->query(
+                'SELECT id, codigo, nombre, capacidad_galones, stock_actual
+                 FROM tanques
+                 WHERE activo = 1
+                 ORDER BY id ASC
+                 FOR UPDATE'
+            )->fetchAll();
+
+            $stmtVar = $this->db->prepare(
+                'INSERT INTO varillajes_turno (turno_id, tanque_id, stock_sistema, stock_medido, diferencia, usuario_id)
+                 VALUES (:turno_id, :tanque_id, :stock_sis, :stock_med, :dif, :usuario_id)'
+            );
+
+            foreach ($tanquesActivos as $tk) {
+                $tkId = (int) $tk['id'];
+                if (!array_key_exists($tkId, $mapaVarillajes)) {
+                    throw new InvalidArgumentException("Falta ingresar el varillaje de cierre para el tanque {$tk['codigo']} ({$tk['nombre']}).");
+                }
+
+                $stockMedido = $mapaVarillajes[$tkId];
+                $capacidad = round((float) $tk['capacidad_galones'], 3);
+                if ($stockMedido < 0 || $stockMedido > $capacidad) {
+                    throw new InvalidArgumentException(sprintf(
+                        'El varillaje del tanque %s (%s) debe estar entre 0 y %.3f gln.',
+                        $tk['codigo'],
+                        $tk['nombre'],
+                        $capacidad
+                    ));
+                }
+
+                $stockSistema = round((float) $tk['stock_actual'], 3);
+                $difVar = round($stockMedido - $stockSistema, 3);
+
+                $stmtVar->execute([
+                    ':turno_id'   => $turnoId,
+                    ':tanque_id'  => $tkId,
+                    ':stock_sis'  => $stockSistema,
+                    ':stock_med'  => $stockMedido,
+                    ':dif'        => $difVar,
+                    ':usuario_id' => $supervisorId,
+                ]);
+                $varillajeId = (int) $this->db->lastInsertId();
+
+                if (abs($difVar) >= 0.001) {
+                    try {
+                        $tanqueRes = $tanqueModel->aplicarMovimiento(
+                            $tkId,
+                            $difVar,
+                            'AJUSTE_VARILLAJE',
+                            'varillajes_turno',
+                            $varillajeId,
+                            "Varillaje cierre turno {$turno['codigo']}, tanque {$tk['codigo']}",
+                            $supervisorId
+                        );
+                    } catch (DomainException $e) {
+                        throw new DomainException("Error al aplicar varillaje en tanque {$tk['codigo']}: {$e->getMessage()}");
+                    }
+
+                    $ajustesAplicados[] = [
+                        'tipo'             => 'AJUSTE_VARILLAJE',
+                        'tanque_id'        => $tkId,
+                        'tanque_codigo'    => $tk['codigo'],
+                        'referencia'       => $tk['codigo'],
+                        'galones'          => $difVar,
+                        'stock_resultante' => $tanqueRes['stock_actual'],
+                    ];
+                }
+            }
+
+            // 3. Arqueo de caja en soles por cada grifero involucrado en el turno
             $detalle = $this->obtenerDetalle($turnoId);
             $mapaArqueo = [];
             foreach ($arqueosInput as $aq) {
@@ -352,6 +511,13 @@ class TurnoModel extends BaseModel
                 ]);
             }
 
+            $obsFinal = $observaciones !== '' ? $observaciones : (string) ($turno['observaciones'] ?? '');
+            if (!empty($notasMultiGrifero)) {
+                $extra = implode(' ', $notasMultiGrifero);
+                $obsFinal = $obsFinal !== '' ? "{$obsFinal} | {$extra}" : $extra;
+            }
+            $obsFinal = Validator::limpiarTexto($obsFinal, 255);
+
             $stmtCerrar = $this->db->prepare(
                 "UPDATE turnos
                  SET estado = 'CERRADO',
@@ -361,17 +527,22 @@ class TurnoModel extends BaseModel
                  WHERE id = :id"
             );
             $stmtCerrar->execute([
-                ':obs'        => $observaciones !== '' ? $observaciones : $turno['observaciones'],
+                ':obs'        => $obsFinal !== '' ? $obsFinal : null,
                 ':usuario_id' => $supervisorId,
                 ':id'         => $turnoId,
             ]);
 
             (new AuditoriaModel())->registrar($supervisorId, 'CERRAR_TURNO', 'turnos', $turnoId, [
                 'diferencia_galones_total' => $totalDiferenciaGalones,
+                'ajustes'                  => $ajustesAplicados,
             ]);
 
             $this->commit();
-            return ['turno_id' => $turnoId, 'diferencia_galones' => $totalDiferenciaGalones];
+            return [
+                'turno_id'           => $turnoId,
+                'diferencia_galones' => $totalDiferenciaGalones,
+                'ajustes'            => $ajustesAplicados,
+            ];
         } catch (Throwable $e) {
             $this->rollBack();
             throw $e;

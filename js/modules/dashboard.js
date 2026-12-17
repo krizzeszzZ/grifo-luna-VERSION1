@@ -260,7 +260,7 @@ window.Modules.dashboard = (function () {
               </table>
             </div>
             <h4 style="margin:0 0 0.45rem; font-size:0.9rem;">Arqueos por Grifero (Dinero)</h4>
-            <div class="table-wrap">
+            <div class="table-wrap" style="margin-bottom:0.95rem;">
               <table class="table">
                 <thead><tr><th>Turno</th><th>Grifero</th><th class="text-right">Sistema</th><th class="text-right">Declarado</th><th class="text-right">Dif.</th></tr></thead>
                 <tbody>
@@ -277,6 +277,27 @@ window.Modules.dashboard = (function () {
                       </tr>
                     `;
                   }).join('') : '<tr><td colspan="5" class="text-center text-muted">Sin arqueos registrados</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+            <h4 style="margin:0 0 0.45rem; font-size:0.9rem;">Faltantes / Sobrantes en Galones por Grifero</h4>
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Turno</th><th>Grifero</th><th class="text-right">Contóm.</th><th class="text-right">Desp.</th><th class="text-right">Dif (gln)</th></tr></thead>
+                <tbody>
+                  ${(data.faltantes_galones_griferos || []).length ? data.faltantes_galones_griferos.map((g) => {
+                    const dg = Number(g.diferencia_galones);
+                    const cls = dg < 0 ? 'badge-danger' : (dg > 0 ? 'badge-warning' : 'badge-success');
+                    return `
+                      <tr>
+                        <td class="mono">${UI.esc(g.turno_codigo)}</td>
+                        <td>${UI.esc(g.grifero_nombre)}</td>
+                        <td class="text-right mono">${UI.galones(g.gal_contometro)}</td>
+                        <td class="text-right mono">${UI.galones(g.gal_despachados)}</td>
+                        <td class="text-right"><span class="badge ${cls} mono">${dg > 0 ? '+' : ''}${UI.galones(dg)}</span></td>
+                      </tr>
+                    `;
+                  }).join('') : '<tr><td colspan="5" class="text-center text-muted">Sin diferencias atribuidas por grifero</td></tr>'}
                 </tbody>
               </table>
             </div>
