@@ -41,20 +41,23 @@ class PrecioController extends BaseController
             if ($combustibleId <= 0 || $precio <= 0) {
                 throw new InvalidArgumentException('Seleccione un combustible e ingrese un precio por galón mayor a cero.');
             }
-            if (!DateTime::createFromFormat('Y-m-d H:i:s', $vigenteDesde)) {
+            $dt = DateTime::createFromFormat('Y-m-d H:i:s', $vigenteDesde);
+            if (!$dt || $dt->format('Y-m-d H:i:s') !== $vigenteDesde) {
                 throw new InvalidArgumentException('Formato de fecha y hora de vigencia inválido.');
             }
 
             $precioModel = new PrecioModel();
-            $id = $precioModel->crear($combustibleId, $precio, $vigenteDesde, (int) $user['id']);
+            $res = $precioModel->crear($combustibleId, $precio, $vigenteDesde, (int) $user['id']);
 
-            (new AuditoriaModel())->registrar((int) $user['id'], 'CREAR_PRECIO', 'precios_combustible', $id, [
-                'combustible_id' => $combustibleId,
-                'precio_galon'   => $precio,
-                'vigente_desde'  => $vigenteDesde,
+            (new AuditoriaModel())->registrar((int) $user['id'], 'CREAR_PRECIO', 'precios_combustible', $res['id'], [
+                'combustible_id'         => $combustibleId,
+                'precio_anterior'        => $res['precio_anterior'],
+                'precio_nuevo'           => $res['precio_nuevo'],
+                'vigente_desde_anterior' => $res['vigente_desde_anterior'],
+                'vigente_desde'          => $vigenteDesde,
             ]);
 
-            Response::ok('Nuevo precio registrado en el historial.', ['id' => $id]);
+            Response::ok('Nuevo precio registrado en el historial.', ['id' => $res['id']]);
         });
     }
 }

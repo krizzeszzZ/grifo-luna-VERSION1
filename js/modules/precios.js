@@ -65,17 +65,23 @@ window.Modules.precios = (function () {
           <div class="table-wrap">
             <table class="table">
               <thead>
-                <tr><th>Combustible</th><th class="text-right">Precio / Gln</th><th>Vigente Desde</th><th>Registrado Por</th></tr>
+                <tr><th>Combustible</th><th class="text-right">Precio / Gln</th><th>Estado</th><th>Vigente Desde</th><th>Registrado Por</th></tr>
               </thead>
               <tbody>
-                ${data.historial.map((h) => `
-                  <tr>
-                    <td><strong>${UI.esc(h.combustible_nombre)}</strong></td>
-                    <td class="text-right mono"><strong>${UI.moneda(h.precio_galon)}</strong></td>
-                    <td class="mono">${UI.esc(h.vigente_desde)}</td>
-                    <td>${UI.esc(h.usuario_nombre)}</td>
-                  </tr>
-                `).join('')}
+                ${data.historial.map((h) => {
+                  let badgeCls = 'badge-neutral';
+                  if (h.estado === 'Vigente') badgeCls = 'badge-success';
+                  else if (h.estado === 'Programado') badgeCls = 'badge-info';
+                  return `
+                    <tr>
+                      <td><strong>${UI.esc(h.combustible_nombre)}</strong></td>
+                      <td class="text-right mono"><strong>${UI.moneda(h.precio_galon)}</strong></td>
+                      <td><span class="badge ${badgeCls}">${UI.esc(h.estado || 'Histórico')}</span></td>
+                      <td class="mono">${UI.esc(h.vigente_desde)}</td>
+                      <td>${UI.esc(h.usuario_nombre)}</td>
+                    </tr>
+                  `;
+                }).join('')}
               </tbody>
             </table>
           </div>
