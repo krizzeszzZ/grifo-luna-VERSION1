@@ -28,6 +28,7 @@ erDiagram
     CLIENTES ||--|| CLIENTES_CREDITO : habilita
     CLIENTES_CREDITO ||--o{ PLACAS_AUTORIZADAS : autoriza
     CLIENTES_CREDITO ||--o{ VALES : acumula
+    CLIENTES_CREDITO ||--o{ PAGOS_CREDITO : abona
     PLACAS_AUTORIZADAS ||--o{ VALES : consume
     TURNOS ||--o{ VALES : emite
 
@@ -35,6 +36,7 @@ erDiagram
     CLIENTES ||--o{ COMPROBANTES : recibe
     COMPROBANTES ||--o| NOTAS_CREDITO : anulada_por
     COMPROBANTES ||--o{ VALES : factura_quincena
+    COMPROBANTES ||--o{ PAGOS_CREDITO : recibe_pago
 
     TURNOS ||--o{ DESPACHOS : agrupa
     MANGUERAS ||--o{ DESPACHOS : despacha
@@ -60,7 +62,7 @@ erDiagram
 Si el precio se guardara únicamente en `combustibles.precio_actual` y se sobrescribiera al subir o bajar la tarifa, ocurrirían tres fallas graves:
 1. **Pérdida de integridad histórica:** Los reportes, auditorías y reimpresiones de ventas pasadas mostrarían montos recalculados con el precio nuevo en vez del precio real al que se vendió en ese instante.
 2. **Inconsistencia tributaria SUNAT:** Un despacho ya facturado o un vale pendiente de facturación quincenal no puede cambiar retroactivamente de precio unitario ni de base imponible.
-3. **Imposibilidad de programar vigencias:** Con la tabla `precios_combustible(combustible_id, precio_galon, tipo_afectacion_id, vigente_desde)`, cada actualización inserta un nuevo registro inmutable, y `despachos` almacena tanto la llave `precio_combustible_id` como la instantánea `precio_unitario` aplicada al momento exacto de la venta.
+3. **Imposibilidad de programar vigencias:** Con la tabla `precios_combustible(combustible_id, precio_galon, vigente_desde)`, cada actualización inserta un nuevo registro inmutable (sin fechas pasadas ni sobrescritura), mientras el IGV vigente se toma del parámetro global `parametros_sistema.tipo_afectacion_igv_defecto` y `despachos` almacena la instantánea de `precio_combustible_id`, `precio_unitario`, `tipo_afectacion_id` y `tasa_igv` aplicada al momento exacto de la venta.
 
 ### Reto 2: ¿Cómo se cuadra un turno si un grifero atendió dos surtidores?
 El sistema separa explícitamente el **cuadre físico de combustible** del **cuadre financiero de dinero**:
