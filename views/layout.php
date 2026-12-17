@@ -113,6 +113,7 @@ declare(strict_types=1);
     <script src="<?= Format::esc(BASE_URL) ?>/js/modules/despacho.js" defer></script>
     <script src="<?= Format::esc(BASE_URL) ?>/js/modules/turnos.js" defer></script>
     <script src="<?= Format::esc(BASE_URL) ?>/js/modules/recepciones.js" defer></script>
+    <script src="<?= Format::esc(BASE_URL) ?>/js/modules/kardex.js" defer></script>
     <script src="<?= Format::esc(BASE_URL) ?>/js/modules/precios.js" defer></script>
     <script src="<?= Format::esc(BASE_URL) ?>/js/modules/creditos.js" defer></script>
     <script src="<?= Format::esc(BASE_URL) ?>/js/modules/tienda.js" defer></script>

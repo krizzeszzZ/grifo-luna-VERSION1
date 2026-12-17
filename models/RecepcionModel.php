@@ -48,8 +48,16 @@ class RecepcionModel extends BaseModel
                 $tipoDif = 'SOBRANTE';
             }
 
-            // Aumentar stock del tanque con bloqueo FOR UPDATE (valida capacidad libre)
-            $tanqueActualizado = $tanqueModel->aumentarStock($tanqueId, $galonesMedidos, $usuarioId);
+            // Aumentar stock del tanque con bloqueo FOR UPDATE (valida capacidad libre) y registrar kardex
+            $tanqueActualizado = $tanqueModel->aumentarStock(
+                $tanqueId,
+                $galonesMedidos,
+                $usuarioId,
+                'RECEPCION',
+                'recepciones',
+                null,
+                "Recepción cisterna Guía {$datos['guia_remision']}"
+            );
 
             $stmt = $this->db->prepare(
                 'INSERT INTO recepciones
@@ -78,6 +86,7 @@ class RecepcionModel extends BaseModel
             ]);
 
             $recepcionId = (int) $this->db->lastInsertId();
+            $tanqueModel->asignarReferenciaMovimiento((int) $tanqueActualizado['movimiento_id'], $recepcionId);
             (new AuditoriaModel())->registrar($usuarioId, 'RECEPCION_CISTERNA', 'recepciones', $recepcionId, [
                 'tanque_id'       => $tanqueId,
                 'guia_remision'   => $datos['guia_remision'],

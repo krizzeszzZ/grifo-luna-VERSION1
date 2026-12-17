@@ -24,6 +24,30 @@ class TanqueController extends BaseController
         });
     }
 
+    public function kardex(): never
+    {
+        $this->execute('TanqueController::kardex', function (): void {
+            $this->requireRoles(['admin', 'supervisor']);
+            $tanqueId = !empty($_GET['tanque_id']) ? (int) $_GET['tanque_id'] : null;
+            $desde = !empty($_GET['desde']) ? trim((string) $_GET['desde']) : null;
+            $hasta = !empty($_GET['hasta']) ? trim((string) $_GET['hasta']) : null;
+
+            if ($desde !== null && !Validator::validarFecha($desde)) {
+                throw new InvalidArgumentException('Fecha "desde" inválida (formato YYYY-MM-DD).');
+            }
+            if ($hasta !== null && !Validator::validarFecha($hasta)) {
+                throw new InvalidArgumentException('Fecha "hasta" inválida (formato YYYY-MM-DD).');
+            }
+
+            $tanqueModel = new TanqueModel();
+            Response::ok('Kardex de tanques cargado.', [
+                'tanques'      => $tanqueModel->listarTodos(),
+                'movimientos'  => $tanqueModel->listarKardex($tanqueId, $desde, $hasta),
+                'consistencia' => $tanqueModel->verificarConsistencia($tanqueId),
+            ]);
+        });
+    }
+
     public function guardarTanque(): never
     {
         $this->execute('TanqueController::guardarTanque', function (): void {
@@ -37,26 +61,31 @@ class TanqueController extends BaseController
             $nombre = Validator::limpiarTexto($input['nombre'] ?? '', 80);
             $combustibleId = (int) ($input['combustible_id'] ?? 0);
             $capacidad = (float) ($input['capacidad_galones'] ?? 0);
-            $stock = (float) ($input['stock_actual'] ?? 0);
             $alerta = (float) ($input['alerta_minima_pct'] ?? 20);
             $activo = isset($input['activo']) ? (int) $input['activo'] : 1;
 
             if ($codigo === '' || $nombre === '' || $combustibleId <= 0 || $capacidad <= 0) {
                 throw new InvalidArgumentException('Complete código, nombre, combustible y capacidad positiva.');
             }
-            if ($stock < 0 || $stock > $capacidad) {
-                throw new InvalidArgumentException('El stock inicial debe estar entre 0 y la capacidad del tanque.');
-            }
 
-            $resId = (new TanqueModel())->guardar($id, [
+            $datos = [
                 'codigo'            => $codigo,
                 'nombre'            => $nombre,
                 'combustible_id'    => $combustibleId,
                 'capacidad_galones' => $capacidad,
-                'stock_actual'      => $stock,
                 'alerta_minima_pct' => $alerta,
                 'activo'            => $activo,
-            ], (int) $user['id']);
+            ];
+
+            if (!$id) {
+                $stock = (float) ($input['stock_actual'] ?? 0);
+                if ($stock < 0 || $stock > $capacidad) {
+                    throw new InvalidArgumentException('El stock inicial debe estar entre 0 y la capacidad del tanque.');
+                }
+                $datos['stock_actual'] = $stock;
+            }
+
+            $resId = (new TanqueModel())->guardar($id, $datos, (int) $user['id']);
 
             (new AuditoriaModel())->registrar((int) $user['id'], $id ? 'EDITAR_TANQUE' : 'CREAR_TANQUE', 'tanques', $resId, [
                 'codigo' => $codigo,

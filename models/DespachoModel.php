@@ -98,8 +98,17 @@ class DespachoModel extends BaseModel
                 (bool) $afectacion['es_gravado']
             );
 
-            // 5. Descontar stock del tanque con bloqueo FOR UPDATE (nunca stock negativo)
-            $tanqueActualizado = (new TanqueModel())->descontarStock($tanqueId, $galones, $usuarioId);
+            // 5. Descontar stock del tanque con bloqueo FOR UPDATE y registrar movimiento en kardex
+            $tanqueModel = new TanqueModel();
+            $tanqueActualizado = $tanqueModel->descontarStock(
+                $tanqueId,
+                $galones,
+                $usuarioId,
+                'DESPACHO',
+                'despachos',
+                null,
+                "Despacho manguera {$manguera['codigo']}"
+            );
 
             // 6. Validar medio de pago y emitir Vale o Comprobante SUNAT según corresponda
             $medioPago = $datos['medio_pago'] ?? 'EFECTIVO';
@@ -224,6 +233,7 @@ class DespachoModel extends BaseModel
             ]);
 
             $despachoId = (int) $this->db->lastInsertId();
+            $tanqueModel->asignarReferenciaMovimiento((int) $tanqueActualizado['movimiento_id'], $despachoId);
             (new AuditoriaModel())->registrar($usuarioId, 'DESPACHO', 'despachos', $despachoId, [
                 'manguera_id' => $mangueraId,
                 'grifero_id'  => $griferoId,

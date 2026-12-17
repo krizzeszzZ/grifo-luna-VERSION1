@@ -71,7 +71,7 @@ window.Modules.admin = (function () {
         </div>
         <div class="table-wrap" style="margin-bottom:1.25rem;">
           <table class="table">
-            <thead><tr><th>Código</th><th>Nombre</th><th>Combustible</th><th class="text-right">Capacidad</th><th class="text-right">Stock Actual</th><th>%</th></tr></thead>
+            <thead><tr><th>Código</th><th>Nombre</th><th>Combustible</th><th class="text-right">Capacidad</th><th class="text-right">Stock Actual</th><th>%</th><th>Acción</th></tr></thead>
             <tbody>
               ${tData.tanques.map((t) => `
                 <tr>
@@ -81,6 +81,7 @@ window.Modules.admin = (function () {
                   <td class="text-right mono">${UI.galones(t.capacidad_galones)}</td>
                   <td class="text-right mono">${UI.galones(t.stock_actual)}</td>
                   <td><span class="badge ${t.en_alerta ? 'badge-danger' : 'badge-success'}">${t.porcentaje_stock}%</span></td>
+                  <td><button type="button" class="btn btn-outline btn-sm" data-edit-tanque="${t.id}">Editar</button></td>
                 </tr>
               `).join('')}
             </tbody>
@@ -113,40 +114,61 @@ window.Modules.admin = (function () {
         </div>
       `;
 
-      body.querySelector('#btn-add-tanque').addEventListener('click', () => {
-        const combOpts = tData.combustibles.map((c) => `<option value="${c.id}">${UI.esc(c.nombre)}</option>`).join('');
-        const modal = UI.showModal('Nuevo Tanque', `
+      function openTanqueModal(tanque = null) {
+        const esEdicion = Boolean(tanque);
+        const combOpts = tData.combustibles.map((c) =>
+          `<option value="${c.id}" ${esEdicion && Number(c.id) === Number(tanque.combustible_id) ? 'selected' : ''}>${UI.esc(c.nombre)}</option>`
+        ).join('');
+
+        const modal = UI.showModal(esEdicion ? `Editar Tanque ${UI.esc(tanque.codigo)}` : 'Nuevo Tanque', `
           <form id="f-tk">
             <div class="form-grid">
-              <div class="form-group"><label class="form-label">Código</label><input id="tk-cod" class="form-control mono" placeholder="TK-04" required></div>
+              <div class="form-group"><label class="form-label">Código</label><input id="tk-cod" class="form-control mono" placeholder="TK-04" value="${esEdicion ? UI.esc(tanque.codigo) : ''}" required></div>
               <div class="form-group"><label class="form-label">Combustible</label><select id="tk-comb" class="form-control">${combOpts}</select></div>
             </div>
-            <div class="form-group"><label class="form-label">Nombre</label><input id="tk-nom" class="form-control" required></div>
+            <div class="form-group"><label class="form-label">Nombre</label><input id="tk-nom" class="form-control" value="${esEdicion ? UI.esc(tanque.nombre) : ''}" required></div>
             <div class="form-grid">
-              <div class="form-group"><label class="form-label">Capacidad (gln)</label><input id="tk-cap" type="number" step="0.001" class="form-control mono" value="3000" required></div>
-              <div class="form-group"><label class="form-label">Stock Inicial (gln)</label><input id="tk-stk" type="number" step="0.001" class="form-control mono" value="0" required></div>
+              <div class="form-group"><label class="form-label">Capacidad (gln)</label><input id="tk-cap" type="number" step="0.001" class="form-control mono" value="${esEdicion ? UI.esc(tanque.capacidad_galones) : '3000'}" required></div>
+              ${esEdicion
+                ? `<div class="form-group"><label class="form-label">Alerta Mínima (%)</label><input id="tk-alerta" type="number" step="0.01" min="1" max="90" class="form-control mono" value="${UI.esc(tanque.alerta_minima_pct)}" required></div>`
+                : `<div class="form-group"><label class="form-label">Stock Inicial (gln)</label><input id="tk-stk" type="number" step="0.001" min="0" class="form-control mono" value="0" required></div>`
+              }
             </div>
+            ${esEdicion ? `<small class="form-hint">El stock actual (${UI.galones(tanque.stock_actual)} gln) solo cambia por movimientos del Kardex (recepciones, despachos o ajustes).</small>` : ''}
             <div class="modal-footer"><button type="submit" class="btn btn-primary">Guardar Tanque</button></div>
           </form>
         `);
+
         modal.querySelector('#f-tk').addEventListener('submit', async (e) => {
           e.preventDefault();
           await Api.withLock(modal.querySelector('button[type="submit"]'), async () => {
             try {
-              await Api.post('api/tanques/guardar', {
+              const payload = {
+                ...(esEdicion ? { id: Number(tanque.id) } : {}),
                 codigo: modal.querySelector('#tk-cod').value.trim(),
                 nombre: modal.querySelector('#tk-nom').value.trim(),
                 combustible_id: Number(modal.querySelector('#tk-comb').value),
                 capacidad_galones: Number(modal.querySelector('#tk-cap').value),
-                stock_actual: Number(modal.querySelector('#tk-stk').value),
-                alerta_minima_pct: 20,
-                activo: 1
-              });
-              UI.toast('Tanque registrado.');
+                alerta_minima_pct: esEdicion ? Number(modal.querySelector('#tk-alerta').value) : 20,
+                activo: esEdicion ? Number(tanque.activo) : 1
+              };
+              if (!esEdicion) {
+                payload.stock_actual = Number(modal.querySelector('#tk-stk').value);
+              }
+              await Api.post('api/tanques/guardar', payload);
+              UI.toast(esEdicion ? 'Tanque actualizado.' : 'Tanque registrado.');
               modal.remove();
               load();
             } catch (err) { UI.toast(err.message, 'error'); }
           });
+        });
+      }
+
+      body.querySelector('#btn-add-tanque').addEventListener('click', () => openTanqueModal(null));
+      body.querySelectorAll('[data-edit-tanque]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const t = tData.tanques.find((item) => Number(item.id) === Number(btn.dataset.editTanque));
+          if (t) openTanqueModal(t);
         });
       });
 

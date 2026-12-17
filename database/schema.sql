@@ -25,6 +25,7 @@ DROP TABLE IF EXISTS lecturas;
 DROP TABLE IF EXISTS turno_griferos;
 DROP TABLE IF EXISTS turnos;
 DROP TABLE IF EXISTS recepciones;
+DROP TABLE IF EXISTS movimientos_tanque;
 DROP TABLE IF EXISTS mangueras;
 DROP TABLE IF EXISTS surtidores;
 DROP TABLE IF EXISTS tanques;
@@ -156,6 +157,25 @@ CREATE TABLE tanques (
     CONSTRAINT chk_tanque_stock_maximo CHECK (stock_actual <= capacidad_galones),
     CONSTRAINT fk_tanques_combustible FOREIGN KEY (combustible_id) REFERENCES combustibles(id),
     CONSTRAINT fk_tanques_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE movimientos_tanque (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    tanque_id INT UNSIGNED NOT NULL,
+    tipo ENUM('STOCK_INICIAL','RECEPCION','DESPACHO','AJUSTE_CONTOMETRO','AJUSTE_VARILLAJE') NOT NULL,
+    galones DECIMAL(12,3) NOT NULL,
+    stock_anterior DECIMAL(12,3) NOT NULL,
+    stock_resultante DECIMAL(12,3) NOT NULL,
+    referencia_tabla VARCHAR(40) NULL,
+    referencia_id INT UNSIGNED NULL,
+    motivo VARCHAR(255) NULL,
+    usuario_id INT UNSIGNED NOT NULL,
+    fecha_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_mov_tanque_fecha (tanque_id, fecha_hora),
+    CONSTRAINT fk_mov_tanque FOREIGN KEY (tanque_id) REFERENCES tanques(id),
+    CONSTRAINT fk_mov_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE surtidores (
@@ -715,5 +735,24 @@ INSERT INTO detalle_ventas_tienda (venta_tienda_id, producto_id, cantidad, preci
 
 INSERT INTO auditoria (usuario_id, accion, tabla, registro_id, detalle_json, ip_address) VALUES
 (1, 'SEED_INICIAL', 'sistema', '1', '{"mensaje":"Carga inicial de datos de prueba Grifo Luna"}', '127.0.0.1');
+
+-- Kardex semilla coherente con stock_actual de cada tanque (STOCK_INICIAL + RECEPCION - DESPACHOS)
+INSERT INTO movimientos_tanque (tanque_id, tipo, galones, stock_anterior, stock_resultante, referencia_tabla, referencia_id, motivo, usuario_id, fecha_hora) VALUES
+-- TK-01 (Diésel B5): 1385.500 + 1994.500 - 10.000 - 90.000 - 30.000 = 3250.000
+(1, 'STOCK_INICIAL', 1385.500,    0.000, 1385.500, 'tanques',     1, 'Saldo inicial de apertura del sistema', 1, CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 06:00:00')),
+(1, 'RECEPCION',     1994.500, 1385.500, 3380.000, 'recepciones', 1, 'Descarga cisterna PETROPERU Guía T001-00045821', 2, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 05:30:00')),
+(1, 'DESPACHO',       -10.000, 3380.000, 3370.000, 'despachos',   1, 'Despacho M1-DB5 Turno 1', 3, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 08:15:00')),
+(1, 'DESPACHO',       -90.000, 3370.000, 3280.000, 'despachos',   2, 'Despacho M1-DB5 Turno 1', 3, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 09:20:00')),
+(1, 'DESPACHO',       -30.000, 3280.000, 3250.000, 'despachos',   6, 'Despacho M1-DB5 Turno 2', 3, CONCAT(CURDATE(), ' 07:40:00')),
+-- TK-02 (Gasohol 90): 2585.000 - 30.000 - 40.000 - 20.000 - 15.000 = 2480.000
+(2, 'STOCK_INICIAL', 2585.000,    0.000, 2585.000, 'tanques',     2, 'Saldo inicial de apertura del sistema', 1, CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 06:00:00')),
+(2, 'DESPACHO',       -30.000, 2585.000, 2555.000, 'despachos',   3, 'Despacho M2-G90 Turno 1', 3, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 10:30:00')),
+(2, 'DESPACHO',       -40.000, 2555.000, 2515.000, 'despachos',   4, 'Despacho M3-G90 Turno 1', 3, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 12:10:00')),
+(2, 'DESPACHO',       -20.000, 2515.000, 2495.000, 'despachos',   7, 'Despacho M2-G90 Turno 2', 3, CONCAT(CURDATE(), ' 08:50:00')),
+(2, 'DESPACHO',       -15.000, 2495.000, 2480.000, 'despachos',   8, 'Despacho M3-G90 Turno 2', 4, CONCAT(CURDATE(), ' 09:30:00')),
+-- TK-03 (Gasohol 95): 565.000 - 15.000 - 10.000 = 540.000
+(3, 'STOCK_INICIAL',  565.000,    0.000,  565.000, 'tanques',     3, 'Saldo inicial de apertura del sistema', 1, CONCAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), ' 06:00:00')),
+(3, 'DESPACHO',       -15.000,  565.000,  550.000, 'despachos',   5, 'Despacho M4-G95 Turno 1', 3, CONCAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), ' 13:05:00')),
+(3, 'DESPACHO',       -10.000,  550.000,  540.000, 'despachos',   9, 'Despacho M4-G95 Turno 2', 4, CONCAT(CURDATE(), ' 10:05:00'));
 
 SET FOREIGN_KEY_CHECKS = 1;

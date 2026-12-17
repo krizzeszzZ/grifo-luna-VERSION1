@@ -82,6 +82,7 @@ $routes = [
 
     // Tanques, surtidores y mangueras
     'api/tanques'                      => [TanqueController::class, 'listar'],
+    'api/tanques/kardex'               => [TanqueController::class, 'kardex'],
     'api/tanques/guardar'              => [TanqueController::class, 'guardarTanque'],
     'api/surtidores/guardar'           => [TanqueController::class, 'guardarSurtidor'],
     'api/mangueras/guardar'            => [TanqueController::class, 'guardarManguera'],

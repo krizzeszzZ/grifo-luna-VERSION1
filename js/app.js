@@ -10,6 +10,7 @@ window.App = (function () {
     { route: 'tienda',       label: 'Minimarket',       section: 'Operaciones',  roles: ['admin', 'supervisor', 'cajero_tienda'], icon: 'store' },
     { route: 'turnos',       label: 'Turnos y Arqueo',  section: 'Control',      roles: ['admin', 'supervisor', 'grifero'], icon: 'clock' },
     { route: 'recepciones',  label: 'Cisternas',        section: 'Control',      roles: ['admin', 'supervisor'], icon: 'truck' },
+    { route: 'kardex',       label: 'Kardex Tanques',   section: 'Control',      roles: ['admin', 'supervisor'], icon: 'inbox' },
     { route: 'creditos',     label: 'Crédito y Vales',  section: 'Facturación',  roles: ['admin', 'supervisor', 'grifero'], icon: 'credit' },
     { route: 'comprobantes', label: 'Comprobantes',     section: 'Facturación',  roles: ['admin', 'supervisor', 'grifero', 'cajero_tienda'], icon: 'receipt' },
     { route: 'precios',      label: 'Precios Galón',    section: 'Gestión',      roles: ['admin', 'supervisor', 'grifero'], icon: 'tag' },
